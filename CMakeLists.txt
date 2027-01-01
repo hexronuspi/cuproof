@@ -20,7 +20,7 @@ if(CUPROOF_STATIC_DEPS)
   set(ZLIB_USE_STATIC_LIBS ON)
 endif()
 
-find_path(CUPTI_INCLUDE_DIR cupti.h PATHS /usr/local/cuda/include /usr/include)
+find_path(CUPTI_INCLUDE_DIR cupti.h PATHS /usr/local/cuda/include /usr/local/cuda/extras/CUPTI/include /usr/include)
 find_package(OpenSSL REQUIRED)
 find_package(ZLIB REQUIRED)
 
