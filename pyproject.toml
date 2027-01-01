@@ -1,0 +1,32 @@
+[build-system]
+requires = ["scikit-build-core>=0.9"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "cuproof"
+version = "0.1.0"
+description = "Low-overhead CUDA kernel flight recorder, regression gate, serving profiler, and replay verifier"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: C++",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+parquet = ["pyarrow>=14"]
+
+[project.scripts]
+cuproof = "cuproof.cli:main"
+
+[tool.scikit-build]
+wheel.packages = ["python/cuproof"]
+cmake.build-type = "Release"
+
+[tool.pytest.ini_options]
+pythonpath = ["python", "tests/python"]
+markers = ["speed: timing checks, run alone on an idle GPU"]

@@ -1,0 +1,4 @@
+image: cuproof-agent:0.1.0
+replicas: 2
+failurePolicy: Ignore
+certDays: 3650

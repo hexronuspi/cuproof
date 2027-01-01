@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 72" width="320" height="72" role="img" aria-label="cuproof">
+  <style>
+    .ink { fill: #0d1117; }
+    .muted { fill: #57606a; }
+    .rule { stroke: #0d1117; }
+    .accent { fill: #0f766e; }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f0f6fc; }
+      .muted { fill: #8b949e; }
+      .rule { stroke: #f0f6fc; }
+      .accent { fill: #2dd4bf; }
+    }
+  </style>
+  <g transform="translate(8, 12)">
+    <path class="ink" d="M0 0 H48 V9 H9 V39 H48 V48 H0 Z"/>
+    <rect class="muted" x="18" y="18" width="12" height="12" opacity="0.35"/>
+    <rect class="accent" x="34" y="18" width="14" height="12"/>
+  </g>
+  <line class="rule" x1="76" y1="14" x2="76" y2="58" stroke-width="1.25" opacity="0.18"/>
+  <text x="94" y="48" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif" font-size="38" letter-spacing="-1.4">
+    <tspan class="muted" font-weight="400">cu</tspan><tspan class="ink" font-weight="700">proof</tspan>
+  </text>
+</svg>

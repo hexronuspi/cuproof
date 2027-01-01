@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+pkg=$(python -c 'import cuproof, os; print(os.path.dirname(cuproof.__file__))')
+site=$(dirname "$pkg")
+mkdir -p "$1/py"
+mkdir -m 0777 -p "$1/out"
+cp -r "$pkg" "$1/py/"
+if [ -d "$site/nvidia" ]; then cp -r "$site/nvidia" "$1/py/"; fi
+ln -sf py/cuproof/libcuproof_inject.so "$1/libcuproof_inject.so"

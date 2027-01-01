@@ -1,0 +1,43 @@
+name: cuproof Regression Gate
+description: Compare baseline and candidate cuproof traces and fail CI on kernel regressions
+inputs:
+  base:
+    description: Space-separated baseline .cplog files
+    required: true
+  cand:
+    description: Space-separated candidate .cplog files
+    required: true
+  min-delta:
+    description: Minimum regression percentage to fail
+    required: false
+    default: "10.0"
+  ignore-clock-drift:
+    description: Ignore GPU clock drift between runs
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install cuproof
+      shell: bash
+      run: pip install --no-deps "${{ github.action_path }}"
+    - name: Run cuproof diff gate
+      shell: bash
+      env:
+        BASE_LOGS: ${{ inputs.base }}
+        CAND_LOGS: ${{ inputs.cand }}
+        MIN_DELTA: ${{ inputs.min-delta }}
+        IGNORE_CLK: ${{ inputs.ignore-clock-drift }}
+      run: |
+        set +e
+        read -r -a BASE_ARR <<< "$BASE_LOGS"
+        read -r -a CAND_ARR <<< "$CAND_LOGS"
+        EXTRA=()
+        if [ "$IGNORE_CLK" = "true" ]; then EXTRA+=(--ignore-clock-drift); fi
+        OUT=$(cuproof diff --base "${BASE_ARR[@]}" --cand "${CAND_ARR[@]}" --min-delta "$MIN_DELTA" --ci-gate --format markdown "${EXTRA[@]}")
+        RC=$?
+        printf '%s\n' "$OUT"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          printf '%s\n' "$OUT" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $RC

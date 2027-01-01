@@ -1,0 +1,67 @@
+{{- $svc := printf "%s-webhook" .Release.Name }}
+{{- $dns := printf "%s.%s.svc" $svc .Release.Namespace }}
+{{- $old := lookup "v1" "Secret" .Release.Namespace $svc }}
+{{- $ca := "" }}{{ $crt := "" }}{{ $key := "" }}
+{{- if $old }}
+{{- $ca = index $old.data "ca.crt" }}{{ $crt = index $old.data "tls.crt" }}{{ $key = index $old.data "tls.key" }}
+{{- else }}
+{{- $root := genCA "cuproof-ca" (int .Values.certDays) }}
+{{- $leaf := genSignedCert $dns nil (list $dns) (int .Values.certDays) $root }}
+{{- $ca = b64enc $root.Cert }}{{ $crt = b64enc $leaf.Cert }}{{ $key = b64enc $leaf.Key }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $svc }}
+type: kubernetes.io/tls
+data:
+  ca.crt: {{ $ca }}
+  tls.crt: {{ $crt }}
+  tls.key: {{ $key }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+spec:
+  selector: {app: {{ $svc }}}
+  ports: [{port: 443, targetPort: 8443}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector: {matchLabels: {app: {{ $svc }}}}
+  template:
+    metadata: {labels: {app: {{ $svc }}}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: webhook
+          image: {{ .Values.image }}
+          args: [webhook, --image, {{ .Values.image | quote }}, --cert, /tls/tls.crt, --key, /tls/tls.key]
+          ports: [{containerPort: 8443}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8443, scheme: HTTPS}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
+      volumes: [{name: tls, secret: {secretName: {{ $svc }}}}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ $svc }}
+webhooks:
+  - name: inject.cuproof.dev
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: {{ .Values.failurePolicy }}
+    timeoutSeconds: 5
+    clientConfig:
+      service: {name: {{ $svc }}, namespace: {{ .Release.Namespace }}, path: /mutate}
+      caBundle: {{ $ca }}
+    objectSelector: {matchLabels: {cuproof.dev/inject: "true"}}
+    rules:
+      - {operations: [CREATE], apiGroups: [""], apiVersions: [v1], resources: [pods]}

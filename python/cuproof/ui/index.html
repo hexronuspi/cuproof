@@ -1,0 +1,1389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cuproof — GPU Flight Recorder &amp; Observability</title>
+<style>
+:root{
+  --bg:#0f1115;--bg2:#15181e;--bg3:#1c2028;--bg4:#242933;--bdr:#242932;--bdr2:#323945;
+  --ink:#e6e8eb;--ink2:#9fa7b3;--ink3:#6e7681;
+  --blue:#5794f2;--green:#73bf69;--amber:#ff9830;--red:#f2495c;--purple:#b877d9;--cyan:#32c5ff;--teal:#56d4c0;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --r:2px;
+}
+*{box-sizing:border-box}
+::-webkit-scrollbar{width:2px;height:2px}
+::-webkit-scrollbar-track{background:rgba(255,255,255,.08)}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.85);border-radius:1px}
+::-webkit-scrollbar-thumb:hover{background:#fff}
+::-webkit-scrollbar-corner{background:transparent}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.85) transparent}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:11.5px/1.35 var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:var(--ink);background:var(--bg3);border:1px solid var(--bdr);border-radius:var(--r);outline:none}
+button{cursor:pointer;padding:2px 7px;transition:background .1s,border-color .1s}
+button:hover{background:var(--bg4);border-color:var(--bdr2)}
+button.on{background:#1c2f4d;border-color:var(--blue);color:#cfe2ff}
+button.live-on{background:#152e1f;border-color:var(--green);color:#b7f0ae}
+input,select{padding:2px 6px}
+input:focus,select:focus{border-color:var(--blue)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:196px 1fr;grid-template-rows:auto auto 1fr;height:100vh;transition:grid-template-columns .16s cubic-bezier(.2,0,0,1)}
+.app.slim{grid-template-columns:48px 1fr}
+.top{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:6px 12px;min-height:42px;background:#12151c;border-bottom:1px solid var(--bdr);z-index:22}
+.subbar{grid-column:2/-1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:5px 10px;min-height:32px;background:#141820;border-bottom:1px solid var(--bdr);z-index:19;min-width:0}
+.subbar .ctx-lbl{font:600 9.5px/1 var(--mono);letter-spacing:.7px;text-transform:uppercase;color:var(--ink3);white-space:nowrap}
+.subbar select{height:22px;padding:0 8px;background:var(--bg);border:1px solid var(--bdr);border-radius:3px;font-family:var(--mono);font-size:11px;min-width:180px;max-width:100%;flex:0 1 360px}
+.subbar select:hover,.subbar select:focus{border-color:var(--teal)}
+.subbar .sep{width:1px;height:14px;background:var(--bdr);flex-shrink:0}
+.id-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:3px;font:11px/1.25 var(--mono);background:var(--bg);border:1px solid var(--bdr);color:var(--ink2);max-width:100%;overflow-wrap:anywhere;cursor:pointer;transition:border-color .12s,color .12s}
+.id-chip:hover{border-color:var(--teal);color:var(--ink)}
+.id-chip.ok{border-color:rgba(45,212,191,.3);color:var(--teal);background:#0f201f}
+.id-chip.warn{border-color:rgba(255,152,48,.35);color:var(--amber);background:#21180e}
+.id-chip.info{border-color:rgba(87,148,242,.3);color:#9cc2ff;background:#121d2e}
+.ico-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;background:transparent;border:1px solid transparent;border-radius:4px;color:var(--ink2);flex-shrink:0}
+.ico-btn:hover{background:var(--bg3);border-color:var(--bdr);color:var(--ink)}
+.ico-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.brand{display:inline-flex;align-items:center;padding-right:12px;border-right:1px solid var(--bdr);flex-shrink:0}
+.brand svg{height:24px;width:auto;display:block}
+.top .sep{width:1px;height:18px;background:var(--bdr);flex-shrink:0}
+.top .sp{flex:1;min-width:8px}
+.search-wrap{position:relative;display:flex;align-items:center;flex:1;min-width:260px;max-width:560px}
+.search-wrap svg{position:absolute;left:10px;width:14px;height:14px;stroke:var(--ink3);fill:none;stroke-width:1.8;pointer-events:none}
+.search-wrap input{width:100%;height:28px;padding:2px 32px 2px 30px;background:#0b0d11;border:1px solid var(--bdr2);border-radius:4px;font-size:12px;color:var(--ink);transition:border-color .14s,box-shadow .14s,background .14s}
+.search-wrap input::placeholder{color:var(--ink3)}
+.search-wrap input:focus{border-color:var(--teal);background:#090b0f;box-shadow:0 0 0 2px rgba(45,212,191,.14)}
+.search-wrap kbd{position:absolute;right:8px;font:10px/1 var(--mono);color:var(--ink3);padding:2px 5px;background:var(--bg2);border:1px solid var(--bdr);border-radius:3px;pointer-events:none}
+.seg{display:inline-flex;align-items:center;background:#0b0d11;border:1px solid var(--bdr2);border-radius:4px;overflow:hidden;flex-shrink:0}
+.seg>*{border:none;border-radius:0;height:26px;background:transparent;border-right:1px solid var(--bdr);padding:0 8px}
+.seg>*:last-child{border-right:none}
+.seg .ico-btn{width:28px;height:26px;border-radius:0}
+.seg button:hover,.seg select:hover{background:var(--bg3)}
+.seg button.live-on{background:#0f2623;color:var(--teal);font-weight:600}
+.top select{height:28px;border-radius:4px;padding:0 8px;background:#0b0d11;border-color:var(--bdr2)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:3px;font-size:10.5px;font-family:var(--mono);background:var(--bg3);white-space:nowrap}
+.pill.ok{color:var(--teal);background:#102523}
+.pill.warn{color:var(--amber);background:#241a10}
+.pill.bad{color:var(--red);background:#281418}
+.pill.info{color:var(--blue);background:#131f33}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--teal);display:inline-block}
+.dot.pulse{animation:pulse 1.4s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(45,212,191,.6)}60%{opacity:.5;box-shadow:0 0 0 5px rgba(45,212,191,0)}}
+.nav{grid-row:2/4;background:linear-gradient(180deg,#12161d,#0f1218);border-right:1px solid var(--bdr);overflow-y:auto;padding:8px 7px;display:flex;flex-direction:column;gap:3px}
+.nav .grp{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:var(--ink3);padding:12px 9px 4px;margin-top:4px;border-top:1px solid var(--bdr)}
+.app.slim .nav{padding:8px 6px;align-items:center}
+.app.slim .nav .grp{width:24px;height:1px;padding:0;margin:8px 0;font-size:0;overflow:hidden;border-top:1px solid var(--bdr2)}
+.app.slim .nav .lbl,.app.slim .nav .cnt,.app.slim .nav .nav-card-txt{display:none}
+.nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 9px;background:transparent;border:1px solid transparent;border-radius:5px;color:var(--ink2);font-size:12px;font-weight:500;transition:background .12s,color .12s,border-color .12s}
+.app.slim .nav button{justify-content:center;padding:8px 0;width:36px}
+.nav button:hover{background:rgba(255,255,255,.04);color:var(--ink)}
+.nav button.act{background:linear-gradient(90deg,rgba(45,212,191,.14),rgba(45,212,191,.03));border-color:rgba(45,212,191,.24);color:#f0f6fc;font-weight:600;box-shadow:inset 2px 0 0 var(--teal)}
+.nav button.act svg{color:var(--teal)}
+.nav svg{width:15px;height:15px;flex:0 0 15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.nav .cnt{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--ink2);padding:1px 5px;background:rgba(255,255,255,.06);border-radius:3px}
+.nav .nav-sp{flex:1}
+.nav-card{display:flex;align-items:center;gap:8px;padding:7px 9px;margin-bottom:4px;border-radius:5px;background:rgba(255,255,255,.025);border:1px solid var(--bdr);font:10.5px/1.3 var(--mono);color:var(--ink2)}
+.app.slim .nav-card{justify-content:center;padding:7px 0;width:36px}
+.nav-card-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-card-txt b{display:block;color:var(--ink);font-size:10.5px}
+.nav .nav-foot{border-top:1px solid var(--bdr);padding-top:6px}
+.main{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:0 5px 8px;display:flex;flex-direction:column;gap:4px;position:relative}
+.grid{display:grid;gap:4px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.g6{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
+.g12{grid-template-columns:repeat(12,minmax(0,1fr))}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c9{grid-column:span 9}.c12{grid-column:span 12}
+@media(max-width:1360px){.c4{grid-column:span 6}.c5,.c7{grid-column:span 12}}
+@media(max-width:1080px){.c3,.c4,.c5,.c6,.c7,.c8,.c9{grid-column:span 12}}
+@media(max-width:860px){.app{grid-template-columns:48px 1fr}.nav .grp,.nav .lbl,.nav .cnt,.nav .nav-card-txt{display:none}.g2,.g3{grid-template-columns:1fr}}
+.panel{background:var(--bg2);border:1px solid var(--bdr);border-radius:var(--r);display:flex;flex-direction:column;min-width:0}
+.ph{display:flex;align-items:center;gap:6px;padding:4px 7px;border-bottom:1px solid var(--bdr);min-height:24px;flex-wrap:wrap}
+.ph h3{margin:0;font-size:11.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+.ph .sub{font-size:10.5px;color:var(--ink3);font-family:var(--mono)}
+.ph .sp{flex:1}
+.pb{padding:6px 7px;position:relative;flex:1;min-height:0;min-width:0}
+.pb.np{padding:0}
+.kpi{padding:6px 8px;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0}
+.kpi .k{font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink2);overflow-wrap:anywhere}
+.kpi .v{font-size:clamp(14px,1.3vw,18px);font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.2;overflow-wrap:anywhere}
+.kpi .d{font-size:10.5px;color:var(--ink3);font-family:var(--mono);overflow-wrap:anywhere}
+.kpi canvas{position:absolute;right:0;bottom:0;width:100%;height:20px;opacity:.32;pointer-events:none}
+.cv-wrap{position:relative;width:100%;height:185px;min-width:0}
+.cv-wrap.tall{height:250px}
+.cv-wrap.xl{height:290px}
+.cv-wrap.sm{height:140px}
+.cv-wrap canvas{width:100%;height:100%;display:block}
+.leg{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:10.5px;color:var(--ink2);padding:3px 7px 0;font-family:var(--mono)}
+.leg span{display:inline-flex;align-items:center;gap:4px}
+.leg i{width:9px;height:3px;border-radius:1px;display:inline-block}
+.tbl-wrap{overflow:auto;max-height:360px;width:100%}
+.tbl-wrap.tall{max-height:440px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead th{position:sticky;top:0;background:var(--bg3);color:var(--ink2);font-weight:600;text-align:left;padding:4px 7px;border-bottom:1px solid var(--bdr);white-space:nowrap;cursor:pointer;user-select:none;z-index:2}
+thead th:hover{color:var(--ink)}
+thead th.r,tbody td.r{text-align:right}
+tbody td{padding:3.5px 7px;border-bottom:1px solid #1d2129;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#1c222e}
+tbody tr.sel{background:#1d2d47}
+.bar-cell{display:inline-flex;align-items:center;gap:5px;width:90px}
+.bar-bg{flex:1;height:5px;background:var(--bg4);border-radius:1px;overflow:hidden}
+.bar-fg{height:100%;background:var(--blue)}
+.pager{display:flex;align-items:center;gap:5px;padding:3px 6px;border-top:1px solid var(--bdr);background:var(--bg2);font-size:10.5px;color:var(--ink2);flex-wrap:wrap}
+.pager .sp{flex:1}
+.tag{display:inline-block;padding:0 5px;border-radius:2px;font-family:var(--mono);font-size:10px;background:var(--bg3);color:var(--ink2)}
+.tag.ok{color:var(--green);background:#152418}
+.tag.warn{color:var(--amber);background:#241a10}
+.tag.bad{color:var(--red);background:#281418}
+.tag.blue{color:var(--blue);background:#131f33}
+.tag.purple{color:var(--purple);background:#21152b}
+.tag.cyan{color:var(--cyan);background:#11242e}
+.cause{border-left:2px solid var(--amber);border-bottom:1px solid var(--bdr);padding:4px 7px;margin:0}
+.cause:last-child{border-bottom:none}
+.cause.CONFIRMED{border-left-color:var(--red)}
+.cause.OK{border-left-color:var(--green)}
+.cause .ch{display:flex;align-items:center;gap:5px;margin-bottom:2px;flex-wrap:wrap}
+.cause .ev{font-family:var(--mono);font-size:10px;color:var(--ink3);margin-top:2px;white-space:pre-wrap;word-break:break-all}
+.kv-strip{display:flex;flex-wrap:wrap;gap:6px 0;border-top:1px solid var(--bdr);margin-top:5px;padding-top:5px}
+.kv-strip:first-child{border-top:none;margin-top:0;padding-top:0}
+.kv-item{padding:1px 10px 1px 0;margin-right:10px;border-right:1px solid var(--bdr);display:flex;flex-direction:column;min-width:0}
+.kv-item:last-child{border-right:none;margin-right:0}
+.kv-item span{font-size:9.5px;color:var(--ink3);text-transform:uppercase}
+.kv-item b{font-family:var(--mono);font-size:11.5px;font-weight:600;overflow-wrap:anywhere}
+.sm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:2px}
+.sm-cell{padding:3px 2px;border-radius:1px;text-align:center;font-family:var(--mono);font-size:10px;cursor:pointer;transition:transform .08s}
+.sm-cell:hover{transform:scale(1.06);outline:1px solid #fff}
+.sm-cell b{display:block;font-size:8.5px;opacity:.75}
+.drawer{position:fixed;top:42px;right:0;bottom:0;width:450px;max-width:95vw;background:var(--bg2);border-left:1px solid var(--bdr2);z-index:40;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .16s ease}
+.drawer.open{transform:translateX(0)}
+.drawer pre{margin:0;padding:8px;overflow:auto;flex:1;font:11px/1.4 var(--mono);color:#c9d1d9;background:var(--bg);white-space:pre-wrap;word-break:break-word}
+#tip{position:fixed;pointer-events:none;z-index:60;background:rgba(15,17,21,.96);border:1px solid var(--bdr2);border-radius:var(--r);padding:5px 7px;font:10.5px/1.35 var(--mono);color:var(--ink);box-shadow:0 6px 20px rgba(0,0,0,.55);display:none;max-width:360px;white-space:pre-line}
+.split{display:grid;grid-template-columns:240px 1fr;gap:4px;min-height:420px;margin-top:4px}
+@media(max-width:860px){.split{grid-template-columns:1fr}}
+.file-list{display:flex;flex-direction:column;gap:0;max-height:560px;overflow:auto}
+.file-list button{text-align:left;padding:4px 7px;background:transparent;border:none;border-bottom:1px solid var(--bdr);border-radius:0;display:flex;justify-content:space-between;gap:6px;font-family:var(--mono);font-size:11px}
+.file-list button:hover{background:var(--bg3)}
+.file-list button.act{background:#1b2638;color:#fff;box-shadow:inset 2px 0 0 var(--blue)}
+.badge-row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.diff-add{color:var(--green)}.diff-del{color:var(--red)}
+.mono-box{background:var(--bg);padding:7px;font:11px/1.4 var(--mono);overflow:auto;max-height:260px;white-space:pre}
+.dash-sec{display:flex;flex-direction:column;gap:4px}
+.row-hdr{display:flex;align-items:center;gap:6px;padding:4px 6px;margin-top:2px;border-bottom:1px solid var(--bdr);cursor:pointer;user-select:none}
+.row-hdr:hover{background:var(--bg2)}
+.row-hdr .chev{font-family:var(--mono);color:var(--blue);width:10px;display:inline-block}
+.row-hdr h2{margin:0;font-size:11.5px;font-weight:700;letter-spacing:.25px;text-transform:uppercase;color:var(--ink2)}
+.row-hdr:hover h2{color:var(--ink)}
+.row-hdr .sub{font-size:10.5px;color:var(--ink3);font-family:var(--mono)}
+.row-hdr .sp{flex:1}
+.sec-body{display:flex;flex-direction:column;gap:4px}
+.dash-sec.folded .sec-body{display:none}
+.jump-bar{position:sticky;top:0;z-index:15;margin:0 -5px;padding:3px 6px;background:rgba(15,17,21,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--bdr);display:flex;align-items:center;gap:2px;overflow-x:auto;flex-shrink:0}
+.jump-bar button{padding:2px 6px;font-size:10.5px;white-space:nowrap;background:transparent;border:none;color:var(--ink2)}
+.jump-bar button:hover,.jump-bar button.act{background:var(--bg3);color:#fff}
+.thr-strip{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.gpu-card{padding:4px 6px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.gpu-card .gh{display:flex;align-items:center;gap:5px;font-weight:600;flex-wrap:wrap}
+.gpu-card .gm{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px;font-family:var(--mono);font-size:10.5px}
+.gpu-card .gm div{border-left:1px solid var(--bdr);padding-left:6px;min-width:0;overflow-wrap:anywhere}
+.gpu-card .gm span{display:block;font-size:9px;color:var(--ink3);text-transform:uppercase}
+.topo-node{padding:3px 2px;font-family:var(--mono);font-size:11px}
+.topo-kids{margin-left:10px;padding-left:8px;border-left:1px solid var(--bdr2);display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.topo-kids .topo-node{padding-top:4px;border-top:1px solid var(--bdr)}
+.topo-kids .topo-node:first-child{border-top:none;padding-top:0}
+.mini-bar{height:4px;background:var(--bg4);border-radius:1px;overflow:hidden;width:100%}
+.mini-bar i{display:block;height:100%;background:var(--blue)}
+.empty{padding:10px 8px;color:var(--ink3);font-family:var(--mono);font-size:11px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <button id="btn-nav" class="ico-btn" title="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+    <div class="brand" aria-label="cuproof"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 72"><g transform="translate(8,12)"><path fill="#f0f6fc" d="M0 0 H48 V9 H9 V39 H48 V48 H0 Z"/><rect fill="#8b949e" x="18" y="18" width="12" height="12" opacity=".35"/><rect fill="#2dd4bf" x="34" y="18" width="14" height="12"/></g><line stroke="#f0f6fc" x1="76" y1="14" x2="76" y2="58" stroke-width="1.4" opacity=".18"/><text x="92" y="49" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif" font-size="38" letter-spacing="-1.4"><tspan fill="#8b949e" font-weight="400">cu</tspan><tspan fill="#f0f6fc" font-weight="700">proof</tspan></text></svg></div>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="global-q" placeholder="Search kernels, layers, requests, streams, alerts...">
+      <kbd>/</kbd>
+    </div>
+    <div class="sp"></div>
+    <select id="sel-range" title="Time window">
+      <option value="all">Full Run</option>
+      <option value="60">Last 60 pts</option>
+      <option value="20">Last 20 pts</option>
+    </select>
+    <span class="pill ok" id="live-status">LIVE API</span>
+    <div class="seg">
+      <button id="btn-live" class="live-on"><span class="dot pulse"></span> Poll</button>
+      <select id="sel-poll" title="Poll interval">
+        <option value="1000">1s</option>
+        <option value="2000" selected>2s</option>
+        <option value="5000">5s</option>
+        <option value="0">Off</option>
+      </select>
+      <button id="btn-refresh" class="ico-btn" title="Refresh now"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button>
+    </div>
+  </header>
+  <aside class="nav" id="nav"></aside>
+  <div class="subbar">
+    <span class="ctx-lbl">Run</span>
+    <select id="sel-run" title="Select recording"></select>
+    <div class="sep"></div>
+    <span class="ctx-lbl">Signer ID</span>
+    <span class="id-chip" id="top-seal" title="Click to copy full Ed25519 signer ID"></span>
+    <div class="sep"></div>
+    <span class="ctx-lbl">Target</span>
+    <span class="id-chip info" id="top-gpu"></span>
+  </div>
+  <main class="main" id="main"></main>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="ph">
+    <h3 id="drawer-title">Raw Record</h3>
+    <div class="sp"></div>
+    <button id="drawer-copy">Copy JSON</button>
+    <button id="drawer-close">✕</button>
+  </div>
+  <pre id="drawer-pre"></pre>
+</div>
+<div id="tip"></div>
+
+<script>
+const fmtNs = ns => ns == null ? "—" : ns >= 1e9 ? (ns/1e9).toFixed(2)+" s" : ns >= 1e6 ? (ns/1e6).toFixed(2)+" ms" : ns >= 1e3 ? (ns/1e3).toFixed(1)+" µs" : Number(ns).toFixed(0)+" ns";
+const fmtB = b => b == null ? "—" : b >= 1<<30 ? (b/(1<<30)).toFixed(2)+" GiB" : b >= 1<<20 ? (b/(1<<20)).toFixed(1)+" MiB" : b >= 1<<10 ? (b/1024).toFixed(1)+" KiB" : b+" B";
+const fmtN = n => n == null ? "—" : Number(n).toLocaleString();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PAL = ["#5794f2","#73bf69","#ff9830","#b877d9","#32c5ff","#f2495c","#56d4c0","#fade2a"];
+const THROTTLE_BITS = [[0x1,"Idle",""],[0x2,"AppClocks","ok"],[0x4,"SwPowerCap","warn"],[0x8,"HwSlowdown","bad"],[0x10,"SyncBoost","blue"],[0x20,"SwThermal","warn"],[0x40,"HwThermal","bad"],[0x80,"HwPowerBrake","bad"]];
+const CAP_NAMES = {0:"IDLE",1:"ARMED",2:"CAPTURING",3:"DONE",4:"TIMEOUT",5:"ERROR",6:"SKIPPED",7:"OVERFLOW"};
+
+const STATE = {
+  runs: [], runId: "", baseId: "", candId: "",
+  tab: "core", range: "all", globalQ: "", live: true, pollMs: 2000, collapsed: {},
+  kernelPage: 1, kernelLimit: 15, kernelSort: "sum_ns", kernelDir: -1, kernelBound: "", selectedKernel: null,
+  eventPage: 1, eventLimit: 25, eventKind: "", eventStream: "",
+  tlZoom: 1, tlPan: 0, tlHost: true, tlBubbles: true, tlMcpy: true,
+  reqPage: 1, reqLimit: 15, reqPhase: "", reqSort: "total_ms", reqDir: -1, selectedReq: null,
+  diffPage: 1, diffLimit: 15, diffStatus: "",
+  alertPage: 1, alertLimit: 15, alertSev: "",
+  vramPage: 1, vramLimit: 12,
+  files: [], rawFile: "", rawPage: 1,
+  counts: {alerts: 0, files: 0},
+  cache: {},
+};
+
+const API = {
+  async get(path, params={}){
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k,v]) => { if(v !== "" && v !== null && v !== undefined) qs.set(k, String(v)); });
+    const url = qs.toString() ? `${path}?${qs}` : path;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    return r.json();
+  }
+};
+
+const TABS = [
+  {grp:"", id:"core", lbl:"Core", icon:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"},
+  {grp:"Data", id:"alerts", lbl:"Rules & Live Alerts", icon:"M12 4l8 14H4z", cnt:()=>STATE.counts.alerts},
+  {grp:"Data", id:"raw", lbl:"Store & Raw Explorer", icon:"M4 4h16v16H4zM8 9h8M8 13h8M8 17h5", cnt:()=>STATE.counts.files},
+];
+
+const CORE_SECTIONS = [
+  {id:"overview", short:"Overview", title:"Overview, Devices & Collector Health", fn:renderOverview, live:true},
+  {id:"flow", short:"Flow & Concurrency", title:"Process Flow, Concurrency, Steps & PCIe/Sync", fn:renderFlow, live:true},
+  {id:"kernels", short:"Kernels & PM", title:"Kernels, Roofline, PM Trends & Occupancy", fn:renderKernels, live:true},
+  {id:"timeline", short:"Timeline", title:"Unified Host + GPU Timeline & Event Stream", fn:renderTimeline},
+  {id:"explain", short:"Explain", title:"Explain & Host CPU Bubbles", fn:renderExplain},
+  {id:"memory", short:"VRAM", title:"VRAM, OOM & PyTorch Allocator", fn:renderMemory, live:true},
+  {id:"serving", short:"Serving", title:"Serving, Requests & KV Cache", fn:renderServing},
+  {id:"diff", short:"Diff", title:"Diff & CI Regression Gate", fn:renderDiff},
+  {id:"bundles", short:"Replay", title:"Replay, Graph DAG & Autotune", fn:renderBundles},
+  {id:"numerical", short:"NaN/SDC", title:"NaN Taint, SDC & Weight Ablation", fn:renderNumerical},
+  {id:"distributed", short:"Distributed", title:"Distributed NCCL, IB & MoE Load", fn:renderDistributed},
+  {id:"hardware", short:"Hardware", title:"Hardware Canary & SM Calibration", fn:renderHardware},
+];
+
+const tipEl = document.getElementById("tip");
+function showTip(e, text){
+  tipEl.textContent = text;
+  tipEl.style.display = "block";
+  const x = Math.min(window.innerWidth - tipEl.offsetWidth - 10, e.clientX + 14);
+  const y = Math.min(window.innerHeight - tipEl.offsetHeight - 10, e.clientY + 14);
+  tipEl.style.left = Math.max(6, x) + "px";
+  tipEl.style.top = Math.max(6, y) + "px";
+}
+function hideTip(){ tipEl.style.display = "none"; }
+function openDrawer(title, obj){
+  document.getElementById("drawer-title").textContent = title;
+  document.getElementById("drawer-pre").textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+  document.getElementById("drawer").classList.add("open");
+}
+document.getElementById("drawer-close").onclick = () => document.getElementById("drawer").classList.remove("open");
+document.getElementById("drawer-copy").onclick = () => navigator.clipboard?.writeText(document.getElementById("drawer-pre").textContent);
+
+function prepCanvas(cv){
+  const r = cv.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
+  if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+
+function drawSpark(cv, vals, color){
+  if(!cv || !vals || vals.length < 2) return;
+  const {ctx,w,h} = prepCanvas(cv);
+  const mn = Math.min(...vals), mx = Math.max(...vals), sp = mx - mn || 1;
+  ctx.beginPath();
+  vals.forEach((v,i)=>{ const x=(i/(vals.length-1))*w, y=h-((v-mn)/sp)*(h-4)-2; i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
+  ctx.fillStyle = color; ctx.globalAlpha = 0.2; ctx.fill();
+}
+
+function drawLineChart(cv, series, opts={}){
+  if(!cv || !series.length || !series[0].data.length) return;
+  const {ctx,w,h} = prepCanvas(cv);
+  const pad = {l:46,r:10,t:8,b:20}, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b;
+  const all = series.flatMap(s=>s.data).filter(v=>v!=null);
+  if(!all.length) return;
+  const mn = opts.min ?? Math.min(...all, 0), mx = opts.max ?? (Math.max(...all, 1) * 1.05), sp = mx - mn || 1;
+  const n = series[0].data.length;
+  ctx.strokeStyle = "#242830"; ctx.lineWidth = 1; ctx.fillStyle = "#7e8691"; ctx.font = "10px monospace"; ctx.textAlign = "right";
+  for(let i=0;i<=4;i++){
+    const y = pad.t + ph*(i/4), v = mx - sp*(i/4);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillText(opts.fmtY ? opts.fmtY(v) : v.toFixed(0), pad.l-5, y+3);
+  }
+  ctx.textAlign = "center";
+  for(let i=0;i<=4;i++){
+    const idx = Math.round((n-1)*(i/4)), x = pad.l + pw*(i/4);
+    ctx.fillText(opts.labels ? opts.labels[idx] : `${idx}`, x, h-5);
+  }
+  series.forEach(s => {
+    ctx.beginPath();
+    let started = false;
+    s.data.forEach((v,i)=>{
+      if(v == null) return;
+      const x = pad.l + (i/(n-1||1))*pw, y = pad.t + ph*(1 - (v-mn)/sp);
+      started ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+      started = true;
+    });
+    ctx.strokeStyle = s.color; ctx.lineWidth = 1.6; ctx.stroke();
+    if(s.fill && started){
+      ctx.lineTo(pad.l+pw, pad.t+ph); ctx.lineTo(pad.l, pad.t+ph); ctx.closePath();
+      ctx.fillStyle = s.color; ctx.globalAlpha = 0.14; ctx.fill(); ctx.globalAlpha = 1;
+    }
+  });
+  cv.onpointermove = e => {
+    const rect = cv.getBoundingClientRect(), rx = e.clientX - rect.left - pad.l;
+    if(rx < 0 || rx > pw) return hideTip();
+    const idx = Math.max(0, Math.min(n-1, Math.round((rx/pw)*(n-1))));
+    const lbl = opts.labels ? opts.labels[idx] : `#${idx}`;
+    showTip(e, [lbl, ...series.map(s=>`${s.name}: ${s.data[idx]==null?"—":(opts.fmtY?opts.fmtY(s.data[idx]):s.data[idx])}`)].join("\n"));
+  };
+  cv.onpointerleave = hideTip;
+}
+
+function fitText(ctx, text, maxW){
+  const s = String(text ?? "");
+  if(maxW <= 8) return "";
+  if(ctx.measureText(s).width <= maxW) return s;
+  let lo = 0, hi = s.length;
+  while(lo < hi){
+    const mid = (lo + hi + 1) >> 1;
+    if(ctx.measureText(s.slice(0, mid) + "…").width <= maxW) lo = mid; else hi = mid - 1;
+  }
+  return lo > 0 ? s.slice(0, lo) + "…" : "";
+}
+
+function drawBars(cv, items, opts={}){
+  if(!cv || !items.length) return;
+  if(opts.horizontal && cv.parentElement){
+    cv.parentElement.style.height = Math.max(165, items.length * 22 + 24) + "px";
+  }
+  const {ctx,w,h} = prepCanvas(cv);
+  ctx.font = "10px monospace";
+  const maxValW = opts.horizontal ? Math.max(48, ...items.map(it => ctx.measureText(String(opts.fmt ? opts.fmt(it.v) : it.v)).width + 10)) : 12;
+  const padL = opts.horizontal ? Math.min(Math.max(100, Math.round(w * 0.36)), Math.max(100, w - maxValW - 70)) : 48;
+  const pad = {l:padL, r:opts.horizontal?maxValW:12, t:8, b:opts.horizontal?14:22};
+  const pw = Math.max(20, w-pad.l-pad.r), ph = Math.max(20, h-pad.t-pad.b);
+  const mx = Math.max(...items.map(i=>Math.abs(i.v)), 1e-6) * 1.08;
+  if(opts.horizontal){
+    const rowH = ph / items.length, bh = Math.max(7, Math.min(17, rowH - 4));
+    items.forEach((it,i)=>{
+      const y = pad.t + i*rowH + (rowH - bh)/2, bw = Math.max(1, (Math.abs(it.v)/mx)*pw);
+      ctx.fillStyle = "#9fa7b3"; ctx.textAlign = "right";
+      ctx.fillText(fitText(ctx, it.label, pad.l - 10), pad.l-6, y+bh*0.78);
+      ctx.fillStyle = it.color || PAL[i%PAL.length];
+      ctx.fillRect(pad.l, y, bw, bh);
+      ctx.fillStyle = "#e6e8eb"; ctx.textAlign = "left";
+      ctx.fillText(String(opts.fmt ? opts.fmt(it.v) : it.v), pad.l+bw+5, y+bh*0.78);
+    });
+    cv.onpointermove = e => {
+      const rect = cv.getBoundingClientRect(), idx = Math.floor(((e.clientY - rect.top - pad.t)/ph)*items.length);
+      if(idx < 0 || idx >= items.length) return hideTip();
+      showTip(e, `${items[idx].label}\n${opts.fmt?opts.fmt(items[idx].v):items[idx].v}`);
+    };
+    cv.onpointerleave = hideTip;
+  } else {
+    const bw = Math.max(2, pw/items.length - 2);
+    ctx.strokeStyle = "#242830";
+    for(let i=0;i<=3;i++){
+      const y = pad.t + ph*(i/3);
+      ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+      ctx.fillStyle = "#7e8691"; ctx.textAlign = "right";
+      ctx.fillText(opts.fmt ? opts.fmt(mx*(1-i/3)) : (mx*(1-i/3)).toFixed(0), pad.l-5, y+3);
+    }
+    items.forEach((it,i)=>{
+      const x = pad.l + i*(pw/items.length) + 1, bh = (Math.abs(it.v)/mx)*ph;
+      ctx.fillStyle = it.color || "#5794f2";
+      ctx.fillRect(x, pad.t + ph - bh, bw, bh);
+    });
+    cv.onpointermove = e => {
+      const rect = cv.getBoundingClientRect(), idx = Math.floor(((e.clientX - rect.left - pad.l)/pw)*items.length);
+      if(idx < 0 || idx >= items.length) return hideTip();
+      showTip(e, `${items[idx].label}\n${opts.fmt?opts.fmt(items[idx].v):items[idx].v}`);
+    };
+    cv.onpointerleave = hideTip;
+  }
+}
+
+function drawPmScatter(cv, rows){
+  if(!cv || !rows.length) return;
+  const {ctx,w,h} = prepCanvas(cv);
+  const pad = {l:42,r:12,t:10,b:24}, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b;
+  const sx = v => pad.l + (Math.max(0,Math.min(100,v))/100)*pw;
+  const sy = v => pad.t + ph - (Math.max(0,Math.min(100,v))/100)*ph;
+  ctx.strokeStyle = "#242830"; ctx.fillStyle = "#7e8691"; ctx.font = "10px monospace";
+  [0,25,50,75,100].forEach(v=>{
+    const x=sx(v), y=sy(v);
+    ctx.beginPath(); ctx.moveTo(x,pad.t); ctx.lineTo(x,pad.t+ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.textAlign="center"; ctx.fillText(v+"% DRAM",x,h-6);
+    ctx.textAlign="right"; ctx.fillText(v+"% SM",pad.l-4,y+3);
+  });
+  const bcol = {COMPUTE_BOUND:"#73bf69",MEMORY_BOUND:"#5794f2",L2_THRASHING:"#f2495c",TENSOR_CORE_UNDERUTILIZED:"#ff9830",UNDERUTILIZED:"#9fa7b3"};
+  const maxNs = Math.max(...rows.map(k=>k.sum_ns||1), 1);
+  const pts = rows.map(k=>({x:sx(k.pm.dram_pct||0),y:sy(Math.max(k.pm.sm_pct||0,k.pm.tensor_pct||0)),r:3+Math.sqrt((k.sum_ns||0)/maxNs)*8,k}));
+  pts.forEach(p=>{
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fillStyle = bcol[p.k.bound] || "#5794f2"; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#0f1115"; ctx.lineWidth = 1; ctx.stroke();
+  });
+  cv.onpointermove = e => {
+    const rect = cv.getBoundingClientRect(), mx = e.clientX-rect.left, my = e.clientY-rect.top;
+    const hit = pts.find(p => Math.hypot(p.x-mx, p.y-my) <= p.r + 3);
+    if(!hit) return hideTip();
+    const k = hit.k;
+    showTip(e, `${k.display}\nBound: ${k.bound}\nSM: ${k.pm.sm_pct??"—"}% · DRAM: ${k.pm.dram_pct??"—"}% · TC: ${k.pm.tensor_pct??"—"}% · L2: ${k.pm.l2_hit_pct??"—"}%`);
+  };
+  cv.onpointerleave = hideTip;
+  cv.onclick = e => {
+    const rect = cv.getBoundingClientRect(), mx = e.clientX-rect.left, my = e.clientY-rect.top;
+    const hit = pts.find(p => Math.hypot(p.x-mx, p.y-my) <= p.r + 3);
+    if(hit) openDrawer(hit.k.display, hit.k);
+  };
+}
+
+function drawSankey(cv, sk){
+  if(!cv || !sk || !sk.nodes || !sk.nodes.length) return;
+  const ncols = sk.cols.length;
+  const colCounts = Array.from({length:ncols}, ()=>0);
+  sk.nodes.forEach(n => { if(n.c < ncols) colCounts[n.c]++; });
+  const maxNodes = Math.max(...colCounts, 1);
+  if(cv.parentElement) cv.parentElement.style.height = Math.max(240, maxNodes * 30 + 36) + "px";
+  const {ctx,w,h} = prepCanvas(cv);
+  const pad = {l:10,r:10,t:24,b:12}, cw = 10;
+  const colStep = (w - pad.l - pad.r - cw) / Math.max(1, ncols - 1);
+  const colX = i => pad.l + i * colStep;
+  ctx.fillStyle = "#7e8691"; ctx.font = "10px monospace";
+  sk.cols.forEach((c,i)=>{ ctx.textAlign = i===0?"left":i===ncols-1?"right":"center"; ctx.fillText(c, colX(i) + (i===0?0:i===ncols-1?cw:cw/2), 14); });
+  const nodeMap = {};
+  sk.nodes.forEach(n => { nodeMap[n.id] = {...n, inV:0, outV:0, x:colX(n.c)}; });
+  sk.links.forEach(([u,v,val]) => { if(nodeMap[u] && nodeMap[v]){ nodeMap[u].outV += val; nodeMap[v].inV += val; } });
+  const byCol = Array.from({length:ncols}, ()=>[]);
+  Object.values(nodeMap).forEach(n => { n.val = Math.max(n.inV, n.outV, 0.01); byCol[n.c].push(n); });
+  const ph = Math.max(40, h - pad.t - pad.b);
+  byCol.forEach(col => {
+    const k = col.length;
+    if(!k) return;
+    const gap = Math.min(8, Math.max(3, Math.floor((ph - k * 14) / Math.max(1, k - 1))));
+    const usable = Math.max(k * 4, ph - gap * Math.max(0, k - 1));
+    const minH = Math.min(16, Math.max(4, Math.floor((usable / k) * 0.45)));
+    const extra = Math.max(0, usable - k * minH);
+    const sum = col.reduce((a,n)=>a+n.val, 0) || 1;
+    let y = pad.t;
+    col.forEach(n => {
+      n.y = y;
+      n.h = minH + (n.val / sum) * extra;
+      n.so = 0; n.to = 0;
+      y += n.h + gap;
+    });
+  });
+  const ribbons = sk.links.filter(([u,v])=>nodeMap[u]&&nodeMap[v]).map(([u,v,val]) => {
+    const a = nodeMap[u], b = nodeMap[v];
+    const h0 = (val / a.val) * a.h, h1 = (val / b.val) * b.h;
+    const y0 = a.y + a.so, y1 = b.y + b.to;
+    a.so += h0; b.to += h1;
+    return {a,b,val,y0,y1,h0,h1};
+  });
+  const maxLblW = Math.max(40, colStep - cw - 14);
+  const drawAll = (hovR, hovN) => {
+    ctx.clearRect(0, 18, w, h-18);
+    ribbons.forEach((rb,idx)=>{
+      const x0 = rb.a.x + cw, x1 = rb.b.x, mx = (x0 + x1)/2;
+      ctx.beginPath();
+      ctx.moveTo(x0, rb.y0);
+      ctx.bezierCurveTo(mx, rb.y0, mx, rb.y1, x1, rb.y1);
+      ctx.lineTo(x1, rb.y1 + rb.h1);
+      ctx.bezierCurveTo(mx, rb.y1 + rb.h1, mx, rb.y0 + rb.h0, x0, rb.y0 + rb.h0);
+      ctx.closePath();
+      ctx.fillStyle = rb.a.col;
+      const hi = hovR === idx || (hovN && (rb.a.id === hovN || rb.b.id === hovN));
+      ctx.globalAlpha = hi ? 0.72 : (hovR === -1 && !hovN) ? 0.30 : 0.10;
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.font = "10px monospace";
+    Object.values(nodeMap).forEach(n => {
+      ctx.fillStyle = n.col; ctx.fillRect(n.x, n.y, cw, n.h);
+      const txt = fitText(ctx, n.lbl, maxLblW);
+      if(!txt) return;
+      const right = n.c === ncols - 1;
+      const tw = ctx.measureText(txt).width;
+      const tx = right ? n.x - 5 : n.x + cw + 5;
+      const ty = Math.min(h - 4, Math.max(pad.t + 10, n.y + n.h/2 + 3.5));
+      ctx.fillStyle = "rgba(15,17,21,0.72)";
+      ctx.fillRect(right ? tx - tw - 2 : tx - 2, ty - 9, tw + 4, 12);
+      ctx.fillStyle = "#e6e8eb";
+      ctx.textAlign = right ? "right" : "left";
+      ctx.fillText(txt, tx, ty);
+    });
+  };
+  drawAll(-1, null);
+  const hitTest = e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top;
+    const node = Object.values(nodeMap).find(n => mx >= n.x - 4 && mx <= n.x + cw + 4 && my >= n.y && my <= n.y + n.h);
+    if(node) return {node};
+    const idx = ribbons.findIndex(rb => {
+      const x0 = rb.a.x + cw, x1 = rb.b.x;
+      if(mx < x0 || mx > x1) return false;
+      const t = (mx - x0) / Math.max(1, x1 - x0);
+      const yc = rb.y0*(1-t) + rb.y1*t, hc = rb.h0*(1-t) + rb.h1*t;
+      return my >= yc && my <= yc + Math.max(4, hc);
+    });
+    return idx >= 0 ? {idx, rb: ribbons[idx]} : {};
+  };
+  cv.onpointermove = e => {
+    const h0 = hitTest(e);
+    if(h0.node){ drawAll(-1, h0.node.id); showTip(e, `${sk.cols[h0.node.c]}: ${h0.node.lbl}\nTotal GPU Time: ${h0.node.val.toFixed(2)} ms\nClick to inspect`); return; }
+    if(h0.rb){ drawAll(h0.idx, null); showTip(e, `${h0.rb.a.lbl} → ${h0.rb.b.lbl}\nGPU Time: ${h0.rb.val.toFixed(2)} ms (${((h0.rb.val/h0.rb.a.val)*100).toFixed(1)}%)`); return; }
+    drawAll(-1, null); hideTip();
+  };
+  cv.onclick = e => {
+    const h0 = hitTest(e);
+    if(h0.node) openDrawer(h0.node.lbl, {stage: sk.cols[h0.node.c], label: h0.node.lbl, total_ms: +h0.node.val.toFixed(3)});
+    else if(h0.rb) openDrawer(`${h0.rb.a.lbl} → ${h0.rb.b.lbl}`, {from: h0.rb.a.lbl, to: h0.rb.b.lbl, gpu_ms: h0.rb.val});
+  };
+  cv.onpointerleave = () => { drawAll(-1, null); hideTip(); };
+}
+
+function drawStackedSteps(cv, steps){
+  if(!cv || !steps || !steps.length) return;
+  const {ctx,w,h} = prepCanvas(cv);
+  const segs = [["embed","#56d4c0"],["attn","#5794f2"],["mlp","#73bf69"],["moe","#b877d9"],["comm","#ff9830"],["memcpy_sync","#32c5ff"],["other","#9fa7b3"],["host_bubble","#f2495c"]];
+  const pad = {l:46,r:10,t:8,b:20}, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b;
+  const totals = steps.map(s => segs.reduce((a,[k])=>a+(s[k]||0), 0));
+  const mx = Math.max(...totals, 1e-6) * 1.08;
+  ctx.strokeStyle = "#242830"; ctx.fillStyle = "#7e8691"; ctx.font = "10px monospace";
+  for(let i=0;i<=3;i++){
+    const y = pad.t + ph*(i/3);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText((mx*(1-i/3)).toFixed(1)+" ms", pad.l-5, y+3);
+  }
+  const slot = pw / steps.length, bw = Math.max(6, slot - 6);
+  steps.forEach((s,i)=>{
+    const x = pad.l + i*slot + (slot-bw)/2;
+    let cy = pad.t + ph;
+    segs.forEach(([k,col])=>{
+      const v = s[k]||0; if(!v) return;
+      const sh = (v/mx)*ph;
+      cy -= sh;
+      ctx.fillStyle = col; ctx.fillRect(x, cy, bw, sh);
+    });
+    ctx.fillStyle = "#9fa7b3"; ctx.textAlign = "center";
+    ctx.fillText("S"+s.step, x + bw/2, h-5);
+  });
+  cv.onpointermove = e => {
+    const r = cv.getBoundingClientRect(), idx = Math.floor(((e.clientX - r.left - pad.l)/pw)*steps.length);
+    if(idx < 0 || idx >= steps.length) return hideTip();
+    const s = steps[idx], tot = totals[idx] || 1;
+    showTip(e, `Step ${s.step} · ${tot.toFixed(2)} ms\n` + segs.filter(([k])=>s[k]>0).map(([k])=>`${k}: ${s[k]} ms (${(s[k]*100/tot).toFixed(0)}%)`).join("\n"));
+  };
+  cv.onpointerleave = hideTip;
+}
+
+function drawTimeline(cv, events, hostTrace, idleBubbles){
+  if(!cv || !events || !events.length) return;
+  const filteredEv = STATE.tlMcpy ? events : events.filter(e => e.kind !== 5 && e.kind !== 6);
+  const hostLanes = STATE.tlHost ? [...new Set((hostTrace||[]).map(x=>`CPU · T${x.tid}`))].sort() : [];
+  const gpuLanes = [...new Set(filteredEv.map(e => e.kind===5||e.kind===6 ? `GPU${e.device_id} · DMA/Sync` : `GPU${e.device_id} · S${e.stream_id}`))].sort();
+  const lanes = [...hostLanes, ...gpuLanes];
+  if(!lanes.length) return;
+  if(cv.parentElement) cv.parentElement.style.height = Math.max(240, lanes.length * 24 + 42) + "px";
+  const {ctx,w,h} = prepCanvas(cv);
+  const tMin = events[0].rel_us, tMax = Math.max(tMin + 1, ...events.map(e=>e.rel_us + e.duration_ns/1e3));
+  const span = (tMax - tMin) / STATE.tlZoom;
+  const v0 = tMin + STATE.tlPan * (tMax - tMin - span), v1 = v0 + span;
+  const pad = {l:102,r:10,t:18,b:16}, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b;
+  const lh = Math.max(16, ph / lanes.length);
+  ctx.fillStyle = "#7e8691"; ctx.font = "10px monospace";
+  for(let i=0;i<=6;i++){
+    const t = v0 + span*(i/6), x = pad.l + pw*(i/6);
+    ctx.strokeStyle = "#22262e"; ctx.beginPath(); ctx.moveTo(x,pad.t); ctx.lineTo(x,h-pad.b); ctx.stroke();
+    ctx.textAlign = "center"; ctx.fillText((t/1e3).toFixed(2)+" ms", x, 12);
+  }
+  lanes.forEach((s,i)=>{
+    const y = pad.t + i*lh, isHost = i < hostLanes.length;
+    ctx.fillStyle = isHost ? "#191c24" : (i%2?"#13161b":"#15181e");
+    ctx.fillRect(pad.l, y, pw, lh);
+    ctx.strokeStyle = i === hostLanes.length && hostLanes.length ? "#3b4861" : "#20242c";
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+    ctx.fillStyle = isHost ? "#56d4c0" : "#9fa7b3"; ctx.textAlign = "right";
+    ctx.fillText(s, pad.l-6, y+lh*0.64);
+  });
+  const sIdx = Object.fromEntries(lanes.map((s,i)=>[s,i]));
+  const visible = [];
+  if(STATE.tlBubbles && idleBubbles){
+    const gy0 = pad.t + hostLanes.length * lh, gh = Math.max(10, gpuLanes.length * lh);
+    idleBubbles.forEach(b => {
+      if(b.end_us < v0 || b.start_us > v1) return;
+      const x0 = pad.l + Math.max(0, (b.start_us - v0)/span)*pw, x1 = pad.l + Math.min(1, (b.end_us - v0)/span)*pw;
+      const bw = Math.max(3, x1 - x0);
+      ctx.fillStyle = "rgba(242,73,92,0.18)"; ctx.fillRect(x0, gy0, bw, gh);
+      ctx.strokeStyle = "rgba(242,73,92,0.75)"; ctx.setLineDash([3,3]); ctx.strokeRect(x0, gy0, bw, gh); ctx.setLineDash([]);
+      if(bw > 42){ ctx.fillStyle = "#f2495c"; ctx.textAlign = "left"; ctx.fillText(`IDLE ${b.gap_ms}ms`, x0+3, gy0+11); }
+      visible.push({x0,x1:x0+bw,y:gy0,y1:gy0+gh,bubble:b});
+    });
+  }
+  if(STATE.tlHost && hostTrace){
+    hostTrace.forEach(hs => {
+      const e0 = hs.start_us, e1 = e0 + hs.dur_us;
+      if(e1 < v0 || e0 > v1) return;
+      const x0 = pad.l + Math.max(0, (e0-v0)/span)*pw, x1 = pad.l + Math.min(1, (e1-v0)/span)*pw;
+      const bw = Math.max(2, x1 - x0), y = pad.t + sIdx[`CPU · T${hs.tid}`]*lh + 2, bh = lh - 4;
+      ctx.fillStyle = hs.off ? "#f2495c" : "#56d4c0";
+      ctx.fillRect(x0, y, bw, bh);
+      if(bw > 48){ ctx.fillStyle = "#0f1115"; ctx.textAlign = "left"; ctx.fillText((hs.off?hs.wait:hs.stack).slice(0, Math.floor(bw/6.2)), x0+3, y+bh*0.72); }
+      visible.push({x0,x1:x0+bw,y,y1:y+bh,host:hs});
+    });
+  }
+  filteredEv.forEach(e=>{
+    const e0 = e.rel_us, e1 = e0 + e.duration_ns/1e3;
+    if(e1 < v0 || e0 > v1) return;
+    const x0 = pad.l + Math.max(0, (e0-v0)/span)*pw, x1 = pad.l + Math.min(1, (e1-v0)/span)*pw;
+    const bw = Math.max(1.5, x1-x0);
+    const lane = e.kind===5||e.kind===6 ? `GPU${e.device_id} · DMA/Sync` : `GPU${e.device_id} · S${e.stream_id}`;
+    const y = pad.t + sIdx[lane]*lh + 2, bh = lh - 4;
+    const col = e.kind===5?"#32c5ff":e.kind===6?"#f2495c":e.kind===3?"#ff9830":e.kind===4?"#56d4c0":e.kind===2?"#9fa7b3":PAL[e.step % PAL.length];
+    ctx.fillStyle = col;
+    ctx.fillRect(x0, y, bw, bh);
+    if(bw > 44){ ctx.fillStyle = "#0f1115"; ctx.textAlign = "left"; ctx.fillText(e.kernel.slice(0, Math.floor(bw/6.2)), x0+3, y+bh*0.72); }
+    visible.push({x0,x1:x0+bw,y,y1:y+bh,e});
+  });
+  cv.onwheel = e => { e.preventDefault(); STATE.tlZoom = Math.max(1, Math.min(80, STATE.tlZoom * (e.deltaY < 0 ? 1.35 : 0.74))); drawTimeline(cv, events, hostTrace, idleBubbles); };
+  let dragX = null, pan0 = 0;
+  cv.onpointerdown = e => { dragX = e.clientX; pan0 = STATE.tlPan; };
+  window.onpointerup = () => { dragX = null; };
+  cv.onpointermove = e => {
+    if(dragX !== null){ STATE.tlPan = Math.max(0, Math.min(1, pan0 - (e.clientX - dragX)/(pw*Math.max(1,STATE.tlZoom-1||1)))); drawTimeline(cv, events, hostTrace, idleBubbles); return; }
+    const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top;
+    const hit = [...visible].reverse().find(v => mx>=v.x0 && mx<=v.x1 && my>=v.y && my<=v.y1);
+    if(!hit) return hideTip();
+    if(hit.e) showTip(e, `${hit.e.kernel}\nDur: ${fmtNs(hit.e.duration_ns)} · Step ${hit.e.step}\nLayer: ${hit.e.layer||"—"}\nGPU${hit.e.device_id} S${hit.e.stream_id}${hit.e.bytes?" · "+fmtB(hit.e.bytes):""}`);
+    else if(hit.host) showTip(e, `CPU T${hit.host.tid} (${hit.host.off?"OFF-CPU "+hit.host.wait:"ON-CPU"})\nDur: ${(hit.host.dur_us/1e3).toFixed(2)} ms\n${hit.host.stack}`);
+    else if(hit.bubble) showTip(e, `GPU IDLE BUBBLE: ${hit.bubble.gap_ms} ms\nNext kernel: ${hit.bubble.next_kernel}`);
+  };
+  cv.onpointerleave = hideTip;
+  cv.onclick = e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top;
+    const hit = [...visible].reverse().find(v => mx>=v.x0 && mx<=v.x1 && my>=v.y && my<=v.y1);
+    if(hit) openDrawer(hit.e?`Event #${hit.e.event_id}`:hit.host?"Host Sample":"Idle Bubble", hit.e||hit.host||hit.bubble);
+  };
+}
+
+function drawFlame(cv, tree, totalVal, fmtFn){
+  if(!cv || !tree) return;
+  const depthOf = (n, d) => Math.max(d, ...(n.kids||[]).map(k => depthOf(k, d+1)));
+  const maxD = Math.min(10, depthOf(tree, 0));
+  if(cv.parentElement) cv.parentElement.style.height = Math.max(150, (maxD + 1) * 23 + 12) + "px";
+  const {ctx,w,h} = prepCanvas(cv);
+  const rh = 20, boxes = [];
+  ctx.font = "10px monospace";
+  function walk(node, x, bw, depth){
+    if(bw < 2 || depth > 10) return;
+    const y = depth * (rh + 2) + 4;
+    ctx.fillStyle = PAL[(depth * 3 + node.name.length) % PAL.length];
+    ctx.globalAlpha = 0.82; ctx.fillRect(x, y, bw-1, rh); ctx.globalAlpha = 1;
+    if(bw > 32){ ctx.fillStyle = "#0f1115"; ctx.textAlign = "left"; const t = fitText(ctx, node.name, bw-8); if(t) ctx.fillText(t, x+4, y+13); }
+    boxes.push({x,y,x1:x+bw,y1:y+rh,node});
+    let cx = x;
+    (node.kids || []).forEach(k => { const kw = (k.dur / Math.max(1e-6, node.dur)) * bw; walk(k, cx, kw, depth+1); cx += kw; });
+  }
+  walk(tree, 4, w-8, 0);
+  cv.onpointermove = e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top;
+    const hit = boxes.find(b => mx>=b.x && mx<=b.x1 && my>=b.y && my<=b.y1);
+    if(!hit) return hideTip();
+    showTip(e, `${hit.node.name}\n${fmtFn(hit.node.dur)} (${((hit.node.dur/Math.max(1e-6,totalVal))*100).toFixed(1)}%)`);
+  };
+  cv.onpointerleave = hideTip;
+}
+
+function drawVolcano(cv, rows){
+  if(!cv || !rows.length) return;
+  const {ctx,w,h} = prepCanvas(cv);
+  const pad = {l:44,r:14,t:10,b:22}, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b;
+  const sx = d => pad.l + ((Math.max(-50,Math.min(50,d))+50)/100)*pw;
+  const sy = p => pad.t + ph - (Math.min(4, -Math.log10(Math.max(1e-4,p||1)))/4)*ph;
+  ctx.strokeStyle = "#242830"; ctx.fillStyle = "#7e8691"; ctx.font = "10px monospace";
+  [-40,-20,0,20,40].forEach(d=>{ const x=sx(d); ctx.beginPath(); ctx.moveTo(x,pad.t); ctx.lineTo(x,pad.t+ph); ctx.stroke(); ctx.textAlign="center"; ctx.fillText((d>0?"+":"")+d+"%",x,h-5); });
+  const pts = rows.map(r=>({x:sx(r.delta_pct),y:sy(r.p_value),r}));
+  pts.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x,p.y,4,0,Math.PI*2); ctx.fillStyle = p.r.status==="REGRESSION"?"#f2495c":p.r.status==="IMPROVED"?"#73bf69":"#5794f2"; ctx.fill(); });
+  cv.onpointermove = e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top;
+    const hit = pts.find(p => Math.hypot(p.x-mx,p.y-my) <= 7);
+    if(!hit) return hideTip();
+    showTip(e, `${hit.r.kernel}\nDelta: ${hit.r.delta_pct>0?"+":""}${hit.r.delta_pct}% · p=${hit.r.p_value}\nBase ${fmtNs(hit.r.base_p50_ns)} → Cand ${fmtNs(hit.r.cand_p50_ns)}`);
+  };
+  cv.onpointerleave = hideTip;
+}
+
+function pagerHtml(prefix, total, page, limit){
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const a = total ? (page-1)*limit + 1 : 0, b = Math.min(total, page*limit);
+  return `<div class="pager"><span class="num">Showing ${fmtN(a)}–${fmtN(b)} of ${fmtN(total)}</span><div class="sp"></div>
+    <select data-pg-lim="${prefix}">${[10,15,25,50,100].map(n=>`<option value="${n}" ${n===limit?"selected":""}>${n}/pg</option>`).join("")}</select>
+    <button data-pg="${prefix}" data-to="1" ${page<=1?"disabled":""}>«</button>
+    <button data-pg="${prefix}" data-to="${page-1}" ${page<=1?"disabled":""}>‹</button>
+    <span class="num">Page ${page} / ${fmtN(pages)}</span>
+    <button data-pg="${prefix}" data-to="${page+1}" ${page>=pages?"disabled":""}>›</button>
+    <button data-pg="${prefix}" data-to="${pages}" ${page>=pages?"disabled":""}>»</button></div>`;
+}
+
+function sliceRange(arr){ return STATE.range === "all" ? arr : arr.slice(-Number(STATE.range)); }
+
+function renderNav(){
+  const nav = document.getElementById("nav"), slim = document.getElementById("app").classList.contains("slim");
+  let html = "", lastG = "";
+  TABS.forEach(t => {
+    if(t.grp && t.grp !== lastG){ html += `<div class="grp">${t.grp}</div>`; lastG = t.grp; }
+    const c = t.cnt ? `<span class="cnt">${t.cnt()}</span>` : "";
+    html += `<button class="${STATE.tab===t.id?"act":""}" data-tab="${t.id}" title="${t.lbl}"><svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg><span class="lbl">${t.lbl}</span>${c}</button>`;
+  });
+  const liveOn = STATE.live && STATE.pollMs > 0;
+  html += `<div class="nav-sp"></div>
+    <div class="nav-card" title="${liveOn?"Live polling active":"Polling paused"}">
+      <span class="dot${liveOn?" pulse":""}" style="background:${liveOn?"var(--teal)":"var(--ink3)"}"></span>
+      <div class="nav-card-txt"><b>${liveOn?`Live · ${STATE.pollMs/1000}s`:"Paused"}</b>${STATE.runs.length} runs in store</div>
+    </div>
+    <div class="nav-foot"><button id="nav-col" title="${slim?"Expand sidebar":"Collapse sidebar"}"><svg viewBox="0 0 24 24"><path d="${slim?"M9 6l6 6-6 6":"M15 6l-6 6 6 6"}"/></svg><span class="lbl">Collapse rail</span></button></div>`;
+  nav.innerHTML = html;
+  nav.querySelectorAll("button[data-tab]").forEach(b => b.onclick = () => { STATE.tab = b.dataset.tab; document.getElementById("main").scrollTop = 0; render(); });
+  document.getElementById("nav-col").onclick = toggleNav;
+}
+
+function renderTop(summary){
+  const sel = document.getElementById("sel-run");
+  sel.innerHTML = STATE.runs.length ? STATE.runs.map(r=>`<option value="${esc(r.id)}" ${r.id===STATE.runId?"selected":""}>${esc(r.label)}</option>`).join("") : `<option value="">No recordings in store</option>`;
+  const seal = document.getElementById("top-seal"), gpu = document.getElementById("top-gpu");
+  if(!summary){ seal.textContent = "NO RUN"; seal.className = "id-chip warn"; gpu.textContent = "—"; return; }
+  seal.className = "id-chip " + (summary.signer ? "ok" : "warn");
+  seal.textContent = summary.signer ? `Ed25519 · ${summary.signer.slice(0,16)}…${summary.signer.slice(-6)}` : "UNSIGNED";
+  seal.title = summary.signer ? `Click to copy full Signer ID:\n${summary.signer}` : "Unsigned .cplog";
+  seal.onclick = () => { if(summary.signer){ navigator.clipboard?.writeText(summary.signer); seal.textContent = "Copied Signer ID"; setTimeout(()=>renderTop(summary), 900); } };
+  const e = summary.env || {};
+  gpu.textContent = `${(e.gpu_name||"GPU").replace("NVIDIA GeForce ","")} · CUDA ${e.cuda_version?(e.cuda_version/1000).toFixed(1):"?"} · Driver ${e.driver_version||"—"}`;
+}
+
+async function renderOverview(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No .cplog files or live SHM rings found in store. Run <code>cuproof run ...</code> and click ↻.</div></div>`; return; }
+  const d = await API.get("/api/overview", {run: STATE.runId});
+  if(d.empty){ el.innerHTML = `<div class="panel"><div class="empty">Store is empty.</div></div>`; return; }
+  const s = d.summary, e = s.env || {}, a = s.alloc || {}, col = s.collector || {};
+  renderTop(s);
+  if(subEl) subEl.textContent = `${fmtN(s.event_count)} events`;
+  const ts = sliceRange(d.timeline_series || []);
+  const kList = Object.values(s.kernels || {});
+  const totalGpuNs = kList.reduce((acc,k)=>acc+(k.sum_ns||0), 0);
+  const topK = kList.slice().sort((x,y)=>(y.sum_ns||0)-(x.sum_ns||0)).slice(0,8);
+  const clkDelta = (e.sm_clock_mhz||0) - (e.sm_clock_mean_mhz||e.sm_clock_mhz||0);
+  const thr = e.throttle_reasons || 0;
+  const capLbl = CAP_NAMES[s.capture_status] || "IDLE";
+  el.innerHTML = `
+    <div class="grid g6">
+      <div class="panel kpi"><div class="k">Recorded Events</div><div class="v" style="color:var(--blue)">${fmtN(s.event_count)}</div><div class="d">${s.mode?"record":"flight"} · ${(s.effective_sample_pct??100).toFixed(1)}% eff</div><canvas id="sp1"></canvas></div>
+      <div class="panel kpi"><div class="k">Total GPU Time</div><div class="v" style="color:var(--green)">${fmtNs(totalGpuNs)}</div><div class="d">${kList.length} unique kernels</div></div>
+      <div class="panel kpi"><div class="k">Peak / Live VRAM</div><div class="v" style="color:var(--amber)">${fmtB(a.peak_bytes||0)}</div><div class="d">live ${fmtB(a.current_bytes||0)} · ${a.steady_allocs||0} steady</div></div>
+      <div class="panel kpi"><div class="k">SM / Mem Clock</div><div class="v">${e.sm_clock_mhz||0} <span style="font-size:11px;color:var(--ink3)">MHz</span></div><div class="d">${clkDelta>=0?"+":""}${clkDelta} vs mean ${e.sm_clock_mean_mhz||0} · PCIe Gen${e.pcie_gen||0}x${e.pcie_width||0}</div></div>
+      <div class="panel kpi"><div class="k">Temp / Power</div><div class="v" style="color:${(e.temp_c||0)>=76?"var(--red)":"var(--teal)"}">${e.temp_c||0}°C / ${((e.power_mw||0)/1000).toFixed(0)}W</div><div class="d">throttle 0x${thr.toString(16)} · ECC ${e.ecc_errors||0}</div></div>
+      <div class="panel kpi"><div class="k">Integrity &amp; Drops</div><div class="v" style="color:${(s.dropped_events||0)+(s.cupti_dropped||0)?"var(--red)":"var(--green)"}">${s.dropped_events||0}/${s.cupti_dropped||0}</div><div class="d">ring/cupti · ovf ${s.hist_overflow_count||0}/${s.name_overflow_count||0}</div></div>
+    </div>
+    <div class="grid g12">
+      <div class="panel c6">
+        <div class="ph"><h3>NVML Throttle Bitmask (0x${thr.toString(16)})</h3><div class="sp"></div><span class="sub">mean SM ${e.sm_clock_mean_mhz||0} / Mem ${e.mem_clock_mean_mhz||0} MHz</span></div>
+        <div class="pb"><div class="thr-strip">${THROTTLE_BITS.map(([bit,lbl,cls])=>{ const on=(thr&bit)!==0; return `<span class="tag ${on?(cls||"warn"):""}" style="${on?"font-weight:700":"opacity:.4"}">${on?"●":"○"} ${lbl}</span>`; }).join("")}</div></div>
+      </div>
+      <div class="panel c6">
+        <div class="ph"><h3>Recorder Self-Observability (SHM + CUPTI)</h3><div class="sp"></div><span class="tag ${capLbl==="ARMED"?"warn":"ok"}">Capture: ${capLbl}</span></div>
+        <div class="pb"><div class="kv-strip">
+          <div class="kv-item"><span>Ring Cap / Fill</span><b>${fmtN(col.ring_capacity||0)}${col.ring_fill_pct!=null?" ("+col.ring_fill_pct+"%)":""}</b></div>
+          <div class="kv-item"><span>CUPTI CPU</span><b>${col.cupti_cpu_ms!=null?col.cupti_cpu_ms+" ms":"—"}</b></div>
+          <div class="kv-item"><span>CUPTI Bufs</span><b>${col.cupti_buffers_comp??"—"}/${col.cupti_buffers_req??"—"}</b></div>
+          <div class="kv-item"><span>Budget Throt</span><b>${s.budget_throttled_ms||0} ms</b></div>
+          <div class="kv-item"><span>Clock Shift</span><b>${col.clock_offset_ns!=null?(col.clock_offset_ns/1e3).toFixed(1)+" µs":"—"}</b></div>
+        </div></div>
+      </div>
+    </div>
+    ${d.devices && d.devices.length ? `<div class="panel">
+      <div class="ph"><h3>Per-GPU Device Breakdown (${d.devices.length} Active)</h3><div class="sp"></div><span class="sub">mask 0x${(col.active_device_mask||0).toString(16)}</span></div>
+      <div class="pb"><div class="grid ${d.devices.length>1?"g2":""}">
+        ${d.devices.map(g=>`<div class="gpu-card">
+          <div class="gh"><span>${esc(g.name)}</span><span class="tag ok">${g.true_busy_pct}% busy</span><span class="tag blue">${g.overlap_x}× overlap</span><span class="tag cyan">Graph ${g.graph_pct}%</span></div>
+          <div class="mini-bar"><i style="width:${g.true_busy_pct}%"></i></div>
+          <div class="gm">
+            <div><span>Active / Idle</span>${(g.active_ms/1e3).toFixed(2)}s / ${(g.idle_ms/1e3).toFixed(2)}s</div>
+            <div><span>Kernels / Streams</span>${fmtN(g.kernels)} / ${g.streams}</div>
+            <div><span>Comm Overlap</span>${g.comm_overlap_pct}%</div>
+            <div><span>PCIe H2D / D2H</span>${g.h2d_gbs} / ${g.d2h_gbs} GB/s</div>
+          </div>
+        </div>`).join("")}
+      </div></div>
+    </div>` : ""}
+    <div class="grid g12">
+      <div class="panel c6">
+        <div class="ph"><h3>GPU Activity Over Time</h3><div class="sp"></div><span class="sub">${ts.length} time buckets</span></div>
+        <div class="pb">${ts.length ? `<div class="cv-wrap"><canvas id="cv-nvml"></canvas></div>` : `<div class="empty">No event timestamps in summary-only / live-ring view.</div>`}</div>
+      </div>
+      <div class="panel c6">
+        <div class="ph"><h3>Top Kernels by Total GPU Time</h3><div class="sp"></div><button id="ov-all-k">Jump to Kernels ↓</button></div>
+        <div class="pb">${topK.length ? `<div class="cv-wrap"><canvas id="cv-topk"></canvas></div>` : `<div class="empty">No kernels recorded.</div>`}</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h3>Active Root Causes &amp; Run Metadata</h3><div class="sp"></div><button id="ov-exp">Jump to Explain ↓</button></div>
+      <div class="pb">
+        ${(d.causes||[]).length ? d.causes.map(c=>`<div class="cause ${c.confidence}"><div class="ch"><span class="tag ${c.confidence==="CONFIRMED"?"bad":"warn"}">${c.confidence}</span><span class="tag blue">${c.analyzer}</span></div><div>${esc(c.summary)}</div></div>`).join("") : `<div class="empty">No root-cause anomalies flagged.</div>`}
+        <div class="kv-strip">
+          <div class="kv-item"><span>Driver</span><b>${e.driver_version||"—"}</b></div>
+          <div class="kv-item"><span>Processes</span><b>${(s.procs||[]).map(p=>p.pid).join(", ")||"—"}</b></div>
+          <div class="kv-item"><span>Rank</span><b>${s.rank < 0 ? "single" : s.rank}</b></div>
+          <div class="kv-item"><span>Worker Restarted</span><b>${s.worker_restarted||0}</b></div>
+          <div class="kv-item"><span>Unclean Exit</span><b>${s.unclean_exit||0}</b></div>
+        </div>
+      </div>
+    </div>`;
+  if(ts.length){
+    drawSpark(document.getElementById("sp1"), ts.map(x=>x.gpu_busy), "#5794f2");
+    drawLineChart(document.getElementById("cv-nvml"), [{name:"GPU Busy %",color:"#5794f2",data:ts.map(x=>x.gpu_busy),fill:true}], {labels:ts.map(x=>`${x.t}s`), min:0, max:100, fmtY:v=>v.toFixed(0)+"%"});
+  }
+  if(topK.length) drawBars(document.getElementById("cv-topk"), topK.map((k,i)=>({label:k.display||"", v:(k.sum_ns||0)/1e6, color:PAL[i%PAL.length]})), {horizontal:true, fmt:v=>v.toFixed(2)+" ms"});
+  document.getElementById("ov-all-k").onclick = () => scrollToSec("kernels");
+  document.getElementById("ov-exp").onclick = () => scrollToSec("explain");
+}
+
+async function renderFlow(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No run selected.</div></div>`; return; }
+  const f = await API.get("/api/flow", {run: STATE.runId});
+  const m = f.metrics || {};
+  if(subEl) subEl.textContent = `${m.true_busy_pct??0}% busy · ${m.overlap_factor??0}× overlap`;
+  const syncMs = (f.syncs||[]).reduce((a,x)=>a+x.total_ms, 0), syncCnt = (f.syncs||[]).reduce((a,x)=>a+x.count, 0);
+  el.innerHTML = `
+    <div class="grid g6">
+      <div class="panel kpi"><div class="k">True GPU Busy / Idle</div><div class="v" style="color:var(--green)">${m.true_busy_pct??0}%</div><div class="d">idle bubble ${m.idle_bubble_pct??0}% (union)</div></div>
+      <div class="panel kpi"><div class="k">Stream Overlap Factor</div><div class="v" style="color:var(--blue)">${m.overlap_factor??0}×</div><div class="d">compute↔NCCL ${m.comm_overlap_pct??0}%</div></div>
+      <div class="panel kpi"><div class="k">Small-Kernel (&lt;10µs)</div><div class="v" style="color:var(--amber)">${m.small_kernel_pct??0}%</div><div class="d">${fmtN(m.small_kernel_count||0)} · ${m.launch_kps??0} k/s</div></div>
+      <div class="panel kpi"><div class="k">CUDA Graph vs Eager</div><div class="v" style="color:var(--teal)">${m.graph_pct??0}%</div><div class="d">eager ${m.eager_pct??0}% · gap ${m.median_gap_us??0} µs</div></div>
+      <div class="panel kpi"><div class="k">CPU→GPU Queue Latency</div><div class="v">${m.queue_p50_us??0} <span style="font-size:11px;color:var(--ink3)">µs</span></div><div class="d">p99 ${m.queue_p99_us??0} µs</div></div>
+      <div class="panel kpi"><div class="k">Explicit Sync Stalls</div><div class="v" style="color:${syncCnt?"var(--red)":"var(--ink2)"}">${syncMs.toFixed(2)} ms</div><div class="d">${fmtN(syncCnt)} sync calls</div></div>
+    </div>
+    <div class="grid g12">
+      <div class="panel c8">
+        <div class="ph"><h3>End-to-End Execution Flow (PID → Layer → Stream → Kernel → Bound)</h3><div class="sp"></div><span class="sub">real observed GPU ms</span></div>
+        <div class="pb">${(f.sankey?.nodes||[]).length ? `<div class="cv-wrap tall"><canvas id="cv-sankey"></canvas></div>` : `<div class="empty">No kernel events available for flow graph.</div>`}</div>
+      </div>
+      <div class="panel c4">
+        <div class="ph"><h3>Process → GPU → Stream Topology</h3><div class="sp"></div><span class="sub">${(f.topology||[]).length} procs</span></div>
+        <div class="pb">${(f.topology||[]).length ? f.topology.map(ch=>`<div class="topo-node">
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><b>PID ${ch.pid}</b><span class="tag">ppid ${ch.ppid}</span>${ch.rank>=0?`<span class="tag blue">Rank ${ch.rank}</span>`:""}<span class="tag ok">GPU ${ch.gpus.join(",")||0}</span><span class="tag cyan">${ch.capture}</span></div>
+          <div style="color:var(--ink2);font-size:10px;margin-top:2px">${fmtN(ch.events_s)} ev/s · ${(ch.active_ms/1e3).toFixed(2)}s GPU · streams: ${(ch.streams||[]).map(s=>"S"+s).join(" ")||"—"}</div>
+        </div>`).join("") : `<div class="empty">No process metadata recorded.</div>`}</div>
+      </div>
+    </div>
+    <div class="grid g12">
+      <div class="panel c6">
+        <div class="ph"><h3>Step-by-Step Stacked Waterfall</h3><div class="sp"></div><span class="sub">${(f.steps||[]).length} tagged steps</span></div>
+        <div class="pb">${(f.steps||[]).length ? `<div class="leg"><span><i style="background:#56d4c0"></i>Embed</span><span><i style="background:#5794f2"></i>Attn</span><span><i style="background:#73bf69"></i>MLP</span><span><i style="background:#b877d9"></i>MoE</span><span><i style="background:#ff9830"></i>NCCL</span><span><i style="background:#32c5ff"></i>DMA/Sync</span><span><i style="background:#f2495c"></i>Bubble</span></div><div class="cv-wrap"><canvas id="cv-steps"></canvas></div>` : `<div class="empty">No step tags recorded (enable TorchTracker / step tagging).</div>`}</div>
+      </div>
+      <div class="panel c6">
+        <div class="ph"><h3>Per-Stream Utilization</h3><div class="sp"></div><span class="sub">${(f.streams||[]).length} streams</span></div>
+        <div class="tbl-wrap">${(f.streams||[]).length ? `<table><thead><tr><th>GPU·Stream</th><th>Role</th><th>Busy %</th><th class="r">Kernels</th><th class="r">Total ms</th><th class="r">Avg Gap</th><th class="r">Graph %</th></tr></thead><tbody>
+          ${f.streams.map(st=>`<tr><td class="num">GPU${st.gpu}·S${st.stream}</td><td>${st.role}</td><td><div class="bar-cell"><div class="bar-bg"><div class="bar-fg" style="width:${st.busy_pct}%"></div></div><span class="num">${st.busy_pct}%</span></div></td><td class="r num">${fmtN(st.kernels)}</td><td class="r num">${st.total_ms}</td><td class="r num">${st.avg_gap_us} µs</td><td class="r num">${st.graph_pct}%</td></tr>`).join("")}
+        </tbody></table>` : `<div class="empty">No streams recorded.</div>`}</div>
+      </div>
+    </div>
+    <div class="grid g12">
+      <div class="panel c7">
+        <div class="ph"><h3>PCIe &amp; Device Memory Transfers (CUPTI Memcpy/Memset)</h3></div>
+        <div class="tbl-wrap">${(f.transfers||[]).length ? `<table><thead><tr><th>Kind</th><th class="r">Calls</th><th class="r">Volume</th><th class="r">Total ms</th><th class="r">BW GB/s</th><th class="r">p99 µs</th></tr></thead><tbody>
+          ${f.transfers.map(t=>`<tr><td class="num">${esc(t.kind)}</td><td class="r num">${fmtN(t.count)}</td><td class="r num">${fmtB(t.bytes)}</td><td class="r num">${t.total_ms}</td><td class="r num" style="color:var(--cyan)">${t.bw_gbs}</td><td class="r num">${t.p99_us}</td></tr>`).join("")}
+        </tbody></table>` : `<div class="empty">No CUPTI Memcpy/Memset events recorded in this log.</div>`}</div>
+      </div>
+      <div class="panel c5">
+        <div class="ph"><h3>Explicit CUDA Synchronization Stalls</h3></div>
+        <div class="tbl-wrap">${(f.syncs||[]).length ? `<table><thead><tr><th>API</th><th class="r">Calls</th><th class="r">Total ms</th><th class="r">Max ms</th><th>Streams</th></tr></thead><tbody>
+          ${f.syncs.map(y=>`<tr><td class="num">${esc(y.api)}</td><td class="r num">${fmtN(y.count)}</td><td class="r num" style="color:var(--red)">${y.total_ms}</td><td class="r num">${y.max_ms}</td><td class="num">${esc(y.stream)}</td></tr>`).join("")}
+        </tbody></table>` : `<div class="empty">No CUPTI Synchronization events recorded in this log.</div>`}</div>
+      </div>
+    </div>`;
+  if((f.sankey?.nodes||[]).length) drawSankey(document.getElementById("cv-sankey"), f.sankey);
+  if((f.steps||[]).length) drawStackedSteps(document.getElementById("cv-steps"), f.steps);
+}
+
+async function renderKernels(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No run selected.</div></div>`; return; }
+  const pg = await API.get("/api/kernels", {run:STATE.runId, q:STATE.globalQ, bound:STATE.kernelBound, sort:STATE.kernelSort, dir:STATE.kernelDir, page:STATE.kernelPage, limit:STATE.kernelLimit});
+  if(subEl) subEl.textContent = `${pg.allCount} kernels`;
+  const selK = pg.rows.find(r=>r.mangled===STATE.selectedKernel) || pg.rows[0];
+  const bCls = b => b==="L2_THRASHING"?"bad":b==="COMPUTE_BOUND"?"ok":b==="MEMORY_BOUND"?"blue":b==="TENSOR_CORE_UNDERUTILIZED"?"warn":"";
+  const flgHtml = f => [(f&1)?'<span class="tag bad">OVF</span>':"",(f&2)?'<span class="tag warn">TRIG</span>':"",(f&4)?'<span class="tag cyan">GRAPH</span>':""].join(" ") || "—";
+  const pmTs = sliceRange(pg.pm_series || []);
+  el.innerHTML = `
+    <div class="grid g12">
+      <div class="panel c4">
+        <div class="ph"><h3>SM% vs DRAM% Roofline Map</h3><div class="sp"></div><span class="sub">${(pg.roofline||[]).length} profiled</span></div>
+        <div class="pb">${(pg.roofline||[]).length ? `<div class="cv-wrap"><canvas id="cv-roof"></canvas></div>` : `<div class="empty">No PM counter sidecar (.counters.json). Record with <code>--pm-sampling</code>.</div>`}</div>
+      </div>
+      <div class="panel c4">
+        <div class="ph"><h3>PM Counter Trends Over Time</h3><div class="sp"></div><span class="tag ${(pg.pm_errors||[]).length?"bad":pmTs.length?"ok":""}">${(pg.pm_errors||[]).length?"PM ERR":pmTs.length?"PM OK":"NO PM"}</span></div>
+        <div class="pb">${pmTs.length ? `<div class="leg"><span><i style="background:#73bf69"></i>SM</span><span><i style="background:#5794f2"></i>DRAM</span><span><i style="background:#b877d9"></i>TC</span><span><i style="background:#56d4c0"></i>L2</span><span><i style="background:#f2495c"></i>Stall</span></div><div class="cv-wrap"><canvas id="cv-pm-ts"></canvas></div>` : `<div class="empty">${(pg.pm_errors||[])[0] || "No time-windowed PM samples in this log."}</div>`}</div>
+      </div>
+      <div class="panel c4">
+        <div class="ph"><h3>Latency Hist: <span class="num" style="color:var(--cyan)">${selK?esc(selK.display.slice(0,24)):"—"}</span></h3></div>
+        <div class="pb">${selK ? `<div class="cv-wrap sm"><canvas id="cv-khist"></canvas></div>
+          <div class="kv-strip">
+            <div class="kv-item"><span>Occ / Regs</span><b>${selK.occ_pct!=null?selK.occ_pct+"%":"—"} / ${selK.regs??"—"}r</b></div>
+            <div class="kv-item"><span>Smem</span><b>${selK.smem_b!=null?fmtB(selK.smem_b):"—"}</b></div>
+            <div class="kv-item"><span>Grid · Blk</span><b>${selK.grid||"—"} · ${selK.block||"—"}</b></div>
+            <div class="kv-item"><span>Queue · Jitter</span><b>${selK.queue_us!=null?selK.queue_us+"µs":"—"} · ${selK.jitter}×</b></div>
+          </div>` : `<div class="empty">No kernels matched.</div>`}</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h3>Kernels (${pg.total} matched / ${pg.allCount} total)</h3><div class="sp"></div>
+        <select id="k-bound"><option value="">All bottlenecks</option>${["COMPUTE_BOUND","MEMORY_BOUND","L2_THRASHING","TENSOR_CORE_UNDERUTILIZED","UNDERUTILIZED"].map(b=>`<option value="${b}" ${STATE.kernelBound===b?"selected":""}>${b}</option>`).join("")}</select>
+      </div>
+      <div class="tbl-wrap tall"><table><thead><tr>
+        <th data-ks="display">Kernel</th><th>Bound</th><th class="r" data-ks="count">Count</th><th class="r" data-ks="sum_ns">Total</th>
+        <th>Share</th><th class="r" data-ks="p50_ns">p50</th><th class="r" data-ks="p99_ns">p99</th><th class="r" data-ks="jitter">p99/p50</th>
+        <th class="r" data-ks="queue_us">Queue</th><th class="r" data-ks="occ_pct">Occ%</th><th class="r" data-ks="regs">Regs</th><th class="r" data-ks="smem_b">Smem</th>
+        <th class="r" data-ks="pm.sm_pct">SM%</th><th class="r" data-ks="pm.dram_pct">DRAM%</th><th class="r" data-ks="pm.l2_hit_pct">L2%</th><th class="r" data-ks="pm.stalled_long_scoreboard">Stall%</th><th>Flags</th>
+      </tr></thead><tbody>
+        ${pg.rows.map(k=>{
+          const pct = k.sum_ns*100/(pg.total_ns||1);
+          return `<tr class="${selK&&selK.mangled===k.mangled?"sel":""}" data-km="${esc(k.mangled)}">
+            <td class="num" title="${esc(k.demangled)}">${esc(k.display)}</td>
+            <td>${k.bound?`<span class="tag ${bCls(k.bound)}">${k.bound}</span>`:"—"}</td>
+            <td class="r num">${fmtN(k.count)}</td><td class="r num">${fmtNs(k.sum_ns)}</td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100,pct*2.5).toFixed(1)}%"></div></div><span class="num">${pct.toFixed(1)}%</span></div></td>
+            <td class="r num">${fmtNs(k.p50_ns)}</td><td class="r num">${fmtNs(k.p99_ns)}</td><td class="r num">${k.jitter}×</td>
+            <td class="r num">${k.queue_us!=null?k.queue_us+"µs":"—"}</td><td class="r num">${k.occ_pct!=null?k.occ_pct+"%":"—"}</td>
+            <td class="r num">${k.regs??"—"}</td><td class="r num">${k.smem_b!=null?fmtB(k.smem_b):"—"}</td>
+            <td class="r num">${k.pm.sm_pct??"—"}</td><td class="r num">${k.pm.dram_pct??"—"}</td>
+            <td class="r num">${k.pm.l2_hit_pct??"—"}</td><td class="r num">${k.pm.stalled_long_scoreboard??"—"}</td>
+            <td>${flgHtml(k.flags)}</td>
+          </tr>`;
+        }).join("")}
+      </tbody></table></div>
+      ${pagerHtml("kernel", pg.total, pg.page, pg.limit)}
+    </div>`;
+  if((pg.roofline||[]).length) drawPmScatter(document.getElementById("cv-roof"), pg.roofline);
+  if(pmTs.length) drawLineChart(document.getElementById("cv-pm-ts"), [
+    {name:"SM%",color:"#73bf69",data:pmTs.map(x=>x.pm_sm??null)},
+    {name:"DRAM%",color:"#5794f2",data:pmTs.map(x=>x.pm_dram??null)},
+    {name:"TC%",color:"#b877d9",data:pmTs.map(x=>x.pm_tc??null)},
+    {name:"L2%",color:"#56d4c0",data:pmTs.map(x=>x.pm_l2??null)},
+    {name:"Stall%",color:"#f2495c",data:pmTs.map(x=>x.pm_stall??null)},
+  ], {labels:pmTs.map(x=>`${x.t}s`), min:0, max:100, fmtY:v=>v.toFixed(0)+"%"});
+  if(selK && (selK.hist||[]).length) drawBars(document.getElementById("cv-khist"), selK.hist.map(b=>({label:fmtNs(b.lo), v:b.count, color:"#5794f2"})), {fmt:v=>fmtN(Math.round(v))});
+  document.getElementById("k-bound").onchange = e => { STATE.kernelBound = e.target.value; STATE.kernelPage = 1; renderSec("kernels"); };
+  el.querySelectorAll("th[data-ks]").forEach(th => th.onclick = () => { const s=th.dataset.ks; STATE.kernelDir=STATE.kernelSort===s?-STATE.kernelDir:-1; STATE.kernelSort=s; renderSec("kernels"); });
+  el.querySelectorAll("tr[data-km]").forEach(tr => {
+    tr.onclick = () => { STATE.selectedKernel = tr.dataset.km; renderSec("kernels"); };
+    tr.ondblclick = () => { const row = pg.rows.find(r=>r.mangled===tr.dataset.km); if(row) openDrawer(row.display, row); };
+  });
+}
+
+async function renderTimeline(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No run selected.</div></div>`; return; }
+  const evPg = await API.get("/api/timeline", {run:STATE.runId, q:STATE.globalQ, kind:STATE.eventKind, stream:STATE.eventStream, page:STATE.eventPage, limit:STATE.eventLimit});
+  if(subEl) subEl.textContent = `${fmtN(evPg.total)} records · ${(evPg.idle_bubbles||[]).length} bubbles`;
+  const kindMap = {1:["Kernel","blue"],2:["Telemetry",""],3:["Alloc","warn"],4:["Free","cyan"],5:["Memcpy","cyan"],6:["Sync","bad"]};
+  el.innerHTML = `
+    <div class="panel">
+      <div class="ph"><h3>Unified Host CPU + GPU Stream Timeline (Wheel Zoom / Drag Pan)</h3><div class="sp"></div>
+        <button id="tl-host" class="${STATE.tlHost?"on":""}">Host CPU</button>
+        <button id="tl-bub" class="${STATE.tlBubbles?"on":""}">Idle Bubbles</button>
+        <button id="tl-mcpy" class="${STATE.tlMcpy?"on":""}">DMA/Sync</button>
+        <button id="tl-zin">+ Zoom</button><button id="tl-zout">− Zoom</button><button id="tl-rst">Reset</button>
+        <span class="sub">${STATE.tlZoom.toFixed(1)}×</span>
+      </div>
+      <div class="pb">${(evPg.tl_events||[]).length ? `<div class="cv-wrap xl"><canvas id="cv-tl"></canvas></div>` : `<div class="empty">No timeline events recorded in this run.</div>`}</div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h3>Raw Event Stream (${fmtN(evPg.total)} records)</h3><div class="sp"></div>
+        <select id="ev-kind"><option value="">All kinds</option><option value="1" ${STATE.eventKind==="1"?"selected":""}>Kernel (1)</option><option value="2" ${STATE.eventKind==="2"?"selected":""}>Telemetry (2)</option><option value="3" ${STATE.eventKind==="3"?"selected":""}>Alloc (3)</option><option value="4" ${STATE.eventKind==="4"?"selected":""}>Free (4)</option><option value="5" ${STATE.eventKind==="5"?"selected":""}>Memcpy (5)</option><option value="6" ${STATE.eventKind==="6"?"selected":""}>Sync (6)</option></select>
+        <select id="ev-str"><option value="">All streams</option>${(evPg.streams||[]).map(s=>`<option value="${s}" ${STATE.eventStream===String(s)?"selected":""}>Stream ${s}</option>`).join("")}</select>
+      </div>
+      <div class="tbl-wrap tall"><table><thead><tr>
+        <th class="r">ID</th><th>Kind</th><th class="r">Rel Time</th><th class="r">Duration</th><th class="r">Bytes</th><th>Kernel / Op</th><th>Layer / Source</th>
+        <th class="r">Step</th><th class="r">GPU</th><th class="r">Stream</th><th class="r">PID</th><th class="r">Graph</th><th>Comm</th><th>Flags</th>
+      </tr></thead><tbody>
+        ${evPg.rows.map((e,idx)=>{
+          const [kl,kc] = kindMap[e.kind] || ["Other",""];
+          const flg = [(e.flags&1)?"OVF":"",(e.flags&2)?"TRIG":"",(e.flags&4)?"GRAPH":""].filter(Boolean).join(",");
+          return `<tr data-evi="${idx}"><td class="r num">${fmtN(e.event_id)}</td><td><span class="tag ${kc}">${kl}</span></td><td class="r num">${(e.rel_us/1e3).toFixed(2)} ms</td><td class="r num">${fmtNs(e.duration_ns)}</td><td class="r num">${e.bytes?fmtB(e.bytes):"—"}</td><td class="num">${esc(e.kernel)}</td><td class="num" style="color:var(--ink2)">${esc(e.layer||"—")}</td><td class="r num">${e.step}</td><td class="r num">${e.device_id}</td><td class="r num">${e.stream_id}</td><td class="r num">${e.pid}</td><td class="r num">${e.graph_id?`${e.graph_id}:${e.graph_node_id}`:"—"}</td><td class="num">${esc(e.comm_id||"—")}</td><td class="num">${flg||"—"}</td></tr>`;
+        }).join("")}
+      </tbody></table></div>
+      ${pagerHtml("event", evPg.total, evPg.page, evPg.limit)}
+    </div>`;
+  if((evPg.tl_events||[]).length) drawTimeline(document.getElementById("cv-tl"), evPg.tl_events, evPg.host_trace, evPg.idle_bubbles);
+  document.getElementById("tl-host").onclick = () => { STATE.tlHost = !STATE.tlHost; renderSec("timeline"); };
+  document.getElementById("tl-bub").onclick = () => { STATE.tlBubbles = !STATE.tlBubbles; renderSec("timeline"); };
+  document.getElementById("tl-mcpy").onclick = () => { STATE.tlMcpy = !STATE.tlMcpy; renderSec("timeline"); };
+  document.getElementById("tl-zin").onclick = () => { STATE.tlZoom = Math.min(80, STATE.tlZoom*1.6); renderSec("timeline"); };
+  document.getElementById("tl-zout").onclick = () => { STATE.tlZoom = Math.max(1, STATE.tlZoom/1.6); renderSec("timeline"); };
+  document.getElementById("tl-rst").onclick = () => { STATE.tlZoom = 1; STATE.tlPan = 0; renderSec("timeline"); };
+  document.getElementById("ev-kind").onchange = e => { STATE.eventKind = e.target.value; STATE.eventPage = 1; renderSec("timeline"); };
+  document.getElementById("ev-str").onchange = e => { STATE.eventStream = e.target.value; STATE.eventPage = 1; renderSec("timeline"); };
+  el.querySelectorAll("tr[data-evi]").forEach(tr => tr.onclick = () => openDrawer(`Event #${evPg.rows[tr.dataset.evi].event_id}`, evPg.rows[tr.dataset.evi]));
+}
+
+async function renderExplain(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No run selected.</div></div>`; return; }
+  const d = await API.get("/api/explain", {run: STATE.runId});
+  if(subEl) subEl.textContent = `${(d.causes||[]).length} findings · ${d.host_samples_count||0} host samples`;
+  el.innerHTML = `<div class="grid g12">
+    <div class="panel c6"><div class="ph"><h3>Root-Cause Explanations (${(d.causes||[]).length})</h3></div><div class="pb">
+      ${(d.causes||[]).length ? d.causes.map(c=>`<div class="cause ${c.confidence}"><div class="ch"><span class="tag ${c.confidence==="CONFIRMED"?"bad":"warn"}">${c.confidence}</span><span class="tag blue">${c.analyzer}</span>${(c.suggestions||[]).map(sg=>`<span class="tag ok">${esc(sg.target)}=${esc(sg.value)}</span>`).join("")}</div><div><b>${esc(c.summary)}</b></div><div class="ev">${esc(JSON.stringify(c.evidence))}</div></div>`).join("") : `<div class="empty">No anomalies detected by env / memory / roofline / host_bubble analyzers.</div>`}
+    </div></div>
+    <div class="panel c6"><div class="ph"><h3>Host CPU / Python Bubble Flamegraph</h3><div class="sp"></div><span class="sub">${d.host_samples_count||0} samples</span></div><div class="pb">
+      ${d.host_flame ? `<div class="cv-wrap tall"><canvas id="cv-hflame"></canvas></div>` : `<div class="empty">No .host_samples.json sidecar for this run.</div>`}
+    </div></div>
+  </div>`;
+  if(d.host_flame) drawFlame(document.getElementById("cv-hflame"), d.host_flame, d.host_flame.dur, v=>v.toFixed(1)+" ms");
+}
+
+async function renderMemory(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No run selected.</div></div>`; return; }
+  const d = await API.get("/api/memory", {run:STATE.runId, page:STATE.vramPage, limit:STATE.vramLimit});
+  const a = d.alloc || {}, o = d.oom, vs = sliceRange(d.vram_series || []);
+  if(subEl) subEl.textContent = `${fmtB(a.peak_bytes||0)} peak`;
+  const memTree = o && (o.by_layer||[]).length ? {name:"Live VRAM", dur: o.by_layer.reduce((ac,x)=>ac+(x.bytes||0),0), kids: o.by_layer.map(x=>({name:x.layer, dur:x.bytes}))} : null;
+  el.innerHTML = `
+    <div class="grid g6">
+      <div class="panel kpi"><div class="k">Peak VRAM</div><div class="v" style="color:var(--amber)">${fmtB(a.peak_bytes||0)}</div><div class="d">live ${fmtB(a.current_bytes||0)}</div></div>
+      <div class="panel kpi"><div class="k">Alloc / Free</div><div class="v">${fmtN(a.alloc_count||0)}</div><div class="d">freed ${fmtN(a.free_count||0)} · ${a.steady_allocs||0} steady</div></div>
+      <div class="panel kpi"><div class="k">OOM Status</div><div class="v" style="color:${o?"var(--red)":"var(--green)"}">${o?(o.cause||"OOM").toUpperCase():"NONE"}</div><div class="d">${o?`step ${o.step} · ${o.layer||"—"}`:"no OOM report"}</div></div>
+      <div class="panel kpi"><div class="k">Requested / Free</div><div class="v">${o?fmtB(o.requested_bytes):"—"}</div><div class="d">${o?"free "+fmtB(o.device_free_bytes):"—"}</div></div>
+      <div class="panel kpi"><div class="k">Fragmented</div><div class="v" style="color:${o?"var(--red)":""}">${o?fmtB(o.fragmentation_bytes):"—"}</div><div class="d">${o?`${fmtN(o.live_blocks)} live blocks`:"—"}</div></div>
+      <div class="panel kpi"><div class="k">Outside Process</div><div class="v">${o?fmtB(o.outside_process_bytes):"—"}</div><div class="d">${o?`device ${fmtB(o.device_total_bytes)}`:"—"}</div></div>
+    </div>
+    <div class="grid g12">
+      <div class="panel c6"><div class="ph"><h3>VRAM Timeline</h3></div><div class="pb">${vs.length ? `<div class="cv-wrap"><canvas id="cv-vram-t"></canvas></div>` : `<div class="empty">No Alloc/Free events in this log.</div>`}</div></div>
+      <div class="panel c6"><div class="ph"><h3>Live VRAM by Layer</h3></div><div class="pb">${memTree ? `<div class="cv-wrap"><canvas id="cv-vflame"></canvas></div>` : `<div class="empty">No .oom_report.json layer breakdown for this run.</div>`}</div></div>
+    </div>
+    ${o && (o.top||[]).length ? `<div class="panel"><div class="ph"><h3>Largest Live Blocks</h3></div><div class="tbl-wrap"><table><thead><tr><th class="r">Size</th><th>Layer</th><th>Source</th><th class="r">Step</th></tr></thead><tbody>
+      ${o.top.map((r,i)=>`<tr data-vi="${i}"><td class="r num">${fmtB(r.bytes)}</td><td class="num">${esc(r.layer||"—")}</td><td class="num" style="color:var(--ink3)">${esc(r.source||"—")}</td><td class="r num">${r.step??"—"}</td></tr>`).join("")}
+    </tbody></table></div>${pagerHtml("vram", o.top_total||o.top.length, d.page, d.limit)}</div>` : ""}`;
+  if(vs.length) drawLineChart(document.getElementById("cv-vram-t"), [{name:"Live GiB",color:"#5794f2",data:vs.map(x=>x.vram_gb),fill:true}], {labels:vs.map(x=>`${x.t}s`), fmtY:v=>v.toFixed(2)+"G"});
+  if(memTree) drawFlame(document.getElementById("cv-vflame"), memTree, memTree.dur, fmtB);
+  el.querySelectorAll("tr[data-vi]").forEach(tr => tr.onclick = () => openDrawer("VRAM Block", o.top[tr.dataset.vi]));
+}
+
+async function renderServing(el, subEl){
+  if(!STATE.runId){ el.innerHTML = `<div class="panel"><div class="empty">No run selected.</div></div>`; return; }
+  const pg = await API.get("/api/serving", {run:STATE.runId, q:STATE.globalQ, phase:STATE.reqPhase, sort:STATE.reqSort, dir:STATE.reqDir, page:STATE.reqPage, limit:STATE.reqLimit});
+  if(subEl) subEl.textContent = pg.available ? `${fmtN(pg.total)} requests` : "no spans";
+  if(!pg.available){ el.innerHTML = `<div class="panel"><div class="empty">No .spans.jsonl sidecar for this run. Record with <code>cuproof run --serving-out ...</code>.</div></div>`; return; }
+  const selR = pg.requests.find(r=>r.request_id===STATE.selectedReq) || pg.requests[0];
+  el.innerHTML = `
+    <div class="panel">
+      <div class="ph"><h3>Requests (${fmtN(pg.total)})</h3><div class="sp"></div>
+        <select id="rq-ph"><option value="">All phases</option>${["queue","prefill","decode"].map(p=>`<option value="${p}" ${STATE.reqPhase===p?"selected":""}>${p}</option>`).join("")}</select>
+      </div>
+      <div class="tbl-wrap tall"><table><thead><tr>
+        <th>Request ID</th><th class="r" data-rs="total_ms">Total ms</th><th class="r" data-rs="queue_ms">Queue</th><th class="r" data-rs="prefill_ms">Prefill</th>
+        <th class="r" data-rs="decode_ms">Decode</th><th class="r" data-rs="ttft_ms">TTFT</th><th class="r" data-rs="tpot_ms">TPOT</th><th>Dominant</th><th>Top Kernel</th>
+      </tr></thead><tbody>
+        ${pg.requests.map(r=>`<tr class="${selR&&selR.request_id===r.request_id?"sel":""}" data-rid="${esc(r.request_id)}">
+          <td class="num">${esc(r.request_id)}</td><td class="r num">${r.total_ms??"—"}</td><td class="r num">${r.queue_ms??"—"}</td><td class="r num">${r.prefill_ms??"—"}</td>
+          <td class="r num">${r.decode_ms??"—"}</td><td class="r num">${r.ttft_ms??"—"}</td><td class="r num">${r.tpot_ms??"—"}</td>
+          <td><span class="tag blue">${esc(r.dominant_phase||"—")}</span></td><td class="num">${esc((r.top_kernels||[])[0]?.kernel||"—")}</td>
+        </tr>`).join("")}
+      </tbody></table></div>
+      ${pagerHtml("req", pg.total, pg.page, pg.limit)}
+    </div>`;
+  document.getElementById("rq-ph").onchange = e => { STATE.reqPhase = e.target.value; STATE.reqPage = 1; renderSec("serving"); };
+  el.querySelectorAll("th[data-rs]").forEach(th => th.onclick = () => { const s=th.dataset.rs; STATE.reqDir=STATE.reqSort===s?-STATE.reqDir:-1; STATE.reqSort=s; renderSec("serving"); });
+  el.querySelectorAll("tr[data-rid]").forEach(tr => tr.onclick = () => { const row = pg.requests.find(r=>r.request_id===tr.dataset.rid); if(row) openDrawer(row.request_id, row); });
+}
+
+async function renderDiff(el, subEl){
+  const cplogs = STATE.runs.filter(r=>!r.live);
+  if(cplogs.length < 2){ if(subEl) subEl.textContent="need ≥2 runs"; el.innerHTML = `<div class="panel"><div class="empty">Need at least 2 .cplog runs in store to compare.</div></div>`; return; }
+  if(!STATE.baseId) STATE.baseId = cplogs[1].id;
+  if(!STATE.candId) STATE.candId = cplogs[0].id;
+  const pg = await API.get("/api/diff", {base:STATE.baseId, cand:STATE.candId, q:STATE.globalQ, status:STATE.diffStatus, page:STATE.diffPage, limit:STATE.diffLimit});
+  if(subEl) subEl.textContent = `${pg.verdict||"—"} · ${pg.regressions||0} reg`;
+  el.innerHTML = `
+    <div class="panel"><div class="ph"><h3>Compare Runs</h3>
+      <select id="df-base">${cplogs.map(r=>`<option value="${esc(r.id)}" ${r.id===STATE.baseId?"selected":""}>Base: ${esc(r.id)}</option>`).join("")}</select>
+      <select id="df-cand">${cplogs.map(r=>`<option value="${esc(r.id)}" ${r.id===STATE.candId?"selected":""}>Cand: ${esc(r.id)}</option>`).join("")}</select>
+      <div class="sp"></div>
+      <span class="tag ${pg.verdict==="PASS"?"ok":pg.verdict==="FAIL"?"bad":"warn"}">${pg.verdict||"—"}</span>
+      <span class="tag bad">Reg: ${pg.regressions||0}</span><span class="tag ok">Imp: ${pg.improvements||0}</span>
+      <span class="tag ${(pg.drift||[]).length?"warn":"ok"}">${(pg.drift||[]).length?"ENV DRIFT: "+pg.drift.join("; "):"ENV MATCHED"}</span>
+    </div></div>
+    ${(pg.volcano||[]).length ? `<div class="panel"><div class="ph"><h3>Volcano Plot (Delta % vs −log10 p)</h3></div><div class="pb"><div class="cv-wrap"><canvas id="cv-volc"></canvas></div></div></div>` : ""}
+    <div class="panel"><div class="ph"><h3>Kernel Comparison (${pg.total})</h3><div class="sp"></div>
+      <select id="df-st"><option value="">All</option><option value="REGRESSION" ${STATE.diffStatus==="REGRESSION"?"selected":""}>Regressions</option><option value="IMPROVED" ${STATE.diffStatus==="IMPROVED"?"selected":""}>Improved</option><option value="UNCHANGED" ${STATE.diffStatus==="UNCHANGED"?"selected":""}>Unchanged</option></select>
+    </div><div class="tbl-wrap tall"><table><thead><tr><th>Kernel</th><th>Status</th><th class="r">Base p50</th><th class="r">Cand p50</th><th class="r">Delta %</th><th class="r">p-value</th></tr></thead><tbody>
+      ${pg.rows.map((r,i)=>`<tr data-di="${i}"><td class="num">${esc(r.kernel)}</td><td><span class="tag ${r.status==="REGRESSION"?"bad":r.status==="IMPROVED"?"ok":""}">${r.status}</span></td><td class="r num">${fmtNs(r.base_p50_ns)}</td><td class="r num">${fmtNs(r.cand_p50_ns)}</td><td class="r num ${r.delta_pct>0?"diff-del":"diff-add"}">${r.delta_pct>0?"+":""}${r.delta_pct}%</td><td class="r num">${r.p_value??"—"}</td></tr>`).join("")}
+    </tbody></table></div>${pagerHtml("diff", pg.total, pg.page, pg.limit)}</div>`;
+  if((pg.volcano||[]).length) drawVolcano(document.getElementById("cv-volc"), pg.volcano);
+  document.getElementById("df-base").onchange = e => { STATE.baseId = e.target.value; STATE.diffPage = 1; renderSec("diff"); };
+  document.getElementById("df-cand").onchange = e => { STATE.candId = e.target.value; STATE.diffPage = 1; renderSec("diff"); };
+  document.getElementById("df-st").onchange = e => { STATE.diffStatus = e.target.value; STATE.diffPage = 1; renderSec("diff"); };
+  el.querySelectorAll("tr[data-di]").forEach(tr => tr.onclick = () => openDrawer(pg.rows[tr.dataset.di].kernel, pg.rows[tr.dataset.di]));
+}
+
+async function renderBundles(el, subEl){
+  const d = await API.get("/api/bundles");
+  if(subEl) subEl.textContent = `${(d.bundles||[]).length} bundles · ${(d.reports||[]).length} reports`;
+  if(!d.available){ el.innerHTML = `<div class="panel"><div class="empty">No .cprepro bundles or replay/autotune JSON reports in store.</div></div>`; return; }
+  el.innerHTML = `<div class="panel"><div class="ph"><h3>Captured Bundles &amp; Replay / Autotune Reports</h3></div><div class="tbl-wrap"><table><thead><tr><th>File</th><th>Kind</th><th class="r">Size</th></tr></thead><tbody>
+    ${(d.bundles||[]).map((b,i)=>`<tr data-bi="${i}"><td class="num">${esc(b.name)}</td><td><span class="tag blue">bundle</span></td><td class="r num">${b.size}</td></tr>`).join("")}
+    ${(d.reports||[]).map((r,i)=>`<tr data-ri="${i}"><td class="num">${esc(r.file)}</td><td><span class="tag ok">report</span></td><td class="r num">JSON</td></tr>`).join("")}
+  </tbody></table></div></div>`;
+  el.querySelectorAll("tr[data-bi]").forEach(tr => tr.onclick = () => openDrawer(d.bundles[tr.dataset.bi].name, d.bundles[tr.dataset.bi]));
+  el.querySelectorAll("tr[data-ri]").forEach(tr => tr.onclick = () => openDrawer(d.reports[tr.dataset.ri].file, d.reports[tr.dataset.ri].data));
+}
+
+async function renderNumerical(el, subEl){
+  const d = await API.get("/api/numerical");
+  if(subEl) subEl.textContent = `${(d.reports||[]).length} reports`;
+  if(!d.available){ el.innerHTML = `<div class="panel"><div class="empty">No NaN / SDC / FP32 / provenance / ablation reports in store.</div></div>`; return; }
+  el.innerHTML = `<div class="panel"><div class="ph"><h3>Numerical &amp; Provenance Reports</h3></div><div class="tbl-wrap"><table><thead><tr><th>Report</th><th>Summary</th></tr></thead><tbody>
+    ${d.reports.map((r,i)=>`<tr data-ni="${i}"><td class="num">${esc(r.file)}</td><td class="num" style="color:var(--ink2)">${esc(JSON.stringify(r.data).slice(0,120))}</td></tr>`).join("")}
+  </tbody></table></div></div>`;
+  el.querySelectorAll("tr[data-ni]").forEach(tr => tr.onclick = () => openDrawer(d.reports[tr.dataset.ni].file, d.reports[tr.dataset.ni].data));
+}
+
+async function renderDistributed(el, subEl){
+  const d = await API.get("/api/distributed");
+  if(subEl) subEl.textContent = d.available ? `${(d.stragglers||[]).length} stragglers` : "single rank";
+  if(!d.available){ el.innerHTML = `<div class="panel"><div class="empty">${esc(d.error || "Need ≥2 ranked .cplog files in store for multi-rank NCCL/IB/MoE analysis.")}</div></div>`; return; }
+  const findings = (d.parallelism||{}).findings || [];
+  el.innerHTML = `<div class="grid g12">
+    <div class="panel c6"><div class="ph"><h3>NCCL Stragglers (${(d.stragglers||[]).length})</h3></div><div class="pb">
+      ${(d.stragglers||[]).length ? d.stragglers.map(s=>`<div class="cause CONFIRMED"><div class="ch"><span class="tag bad">Rank ${s.straggler_rank}</span><span class="tag warn">+${s.arrival_skew_ms}ms</span><span class="tag blue">${esc(s.comm_id)}#${s.seq}</span></div><div>${esc(s.summary)}</div></div>`).join("") : `<div class="empty">No stragglers detected.</div>`}
+    </div></div>
+    <div class="panel c6"><div class="ph"><h3>Parallelism &amp; IB Findings (${findings.length})</h3></div><div class="pb">
+      ${findings.length ? findings.map(f=>`<div class="cause CONFIRMED"><div class="ch"><span class="tag bad">${esc(f.cause||"finding")}</span><span class="tag warn">${f.lost_ms??0}ms</span></div><div>${esc(f.summary||JSON.stringify(f))}</div></div>`).join("") : `<div class="empty">No parallelism bottlenecks detected.</div>`}
+    </div></div>
+  </div>`;
+}
+
+async function renderHardware(el, subEl){
+  const d = await API.get("/api/hardware");
+  if(subEl) subEl.textContent = d.available ? `${(d.canary||[]).length} canary` : "no reports";
+  if(!d.available){ el.innerHTML = `<div class="panel"><div class="empty">No canary or calibrate JSON outputs in store. Run <code>cuproof canary</code> or <code>cuproof calibrate --out calibrate.json</code>.</div></div>`; return; }
+  const cal = d.calibrate;
+  el.innerHTML = `${cal && cal.sm_p50_us ? `<div class="panel"><div class="ph"><h3>Per-SM Calibration (${cal.sm_p50_us.length} SMs)</h3><div class="sp"></div><span class="sub">HBM ${cal.hbm_gbs??"—"} GB/s · L2 ${cal.l2_gbs??"—"} GB/s</span></div><div class="pb"><div class="sm-grid">
+    ${cal.sm_p50_us.map((v,i)=>{ const bad=(cal.slow_sms||[]).includes(i); return `<div class="sm-cell" style="background:${bad?"rgba(242,73,92,.8)":"rgba(115,191,105,.35)"}"><b>SM${i}</b>${v}</div>`; }).join("")}
+  </div></div></div>` : ""}
+  ${(d.canary||[]).length ? `<div class="panel"><div class="ph"><h3>Canary Reports</h3></div><div class="pb"><div class="mono-box">${esc(JSON.stringify(d.canary, null, 2))}</div></div></div>` : ""}`;
+}
+
+async function renderAlerts(main){
+  const pg = await API.get("/api/alerts", {q:STATE.globalQ, sev:STATE.alertSev, page:STATE.alertPage, limit:STATE.alertLimit});
+  STATE.counts.alerts = pg.total;
+  renderNav();
+  main.innerHTML = `<div class="panel" style="margin-top:4px"><div class="ph"><h3>Live Rules &amp; Alert Stream (${fmtN(pg.total)})</h3><div class="sp"></div>
+    <select id="al-sev"><option value="">All severities</option><option value="CRITICAL" ${STATE.alertSev==="CRITICAL"?"selected":""}>CRITICAL</option><option value="WARN" ${STATE.alertSev==="WARN"?"selected":""}>WARN</option><option value="INFO" ${STATE.alertSev==="INFO"?"selected":""}>INFO</option></select>
+  </div><div class="tbl-wrap tall">${pg.rows.length ? `<table><thead><tr><th>Time</th><th>Severity</th><th>Kind</th><th>Rule</th><th>Details</th></tr></thead><tbody>
+    ${pg.rows.map((a,i)=>`<tr data-ai="${i}"><td class="num">${esc(a.ts||a.timestamp||"—")}</td><td><span class="tag ${a.severity==="CRITICAL"?"bad":a.severity==="WARN"?"warn":"blue"}">${esc(a.severity||"INFO")}</span></td><td class="num">${esc(a.kind||"—")}</td><td class="num">${esc(a.rule||a.rule_id||"—")}</td><td>${esc(a.detail||a.summary||JSON.stringify(a))}</td></tr>`).join("")}
+  </tbody></table>` : `<div class="empty">No alerts.jsonl records in store.</div>`}</div>${pagerHtml("alert", pg.total, pg.page, pg.limit)}</div>`;
+  document.getElementById("al-sev").onchange = e => { STATE.alertSev = e.target.value; STATE.alertPage = 1; render(); };
+  main.querySelectorAll("tr[data-ai]").forEach(tr => tr.onclick = () => openDrawer("Alert", pg.rows[tr.dataset.ai]));
+}
+
+async function renderRaw(main){
+  const fl = await API.get("/api/files");
+  STATE.files = fl.files || [];
+  STATE.counts.files = STATE.files.length;
+  renderNav();
+  if(!STATE.files.length){ main.innerHTML = `<div class="panel" style="margin-top:4px"><div class="empty">No artifacts in store.</div></div>`; return; }
+  if(!STATE.rawFile || !STATE.files.some(f=>f.name===STATE.rawFile)) STATE.rawFile = STATE.files[0].name;
+  const raw = await API.get("/api/raw", {file:STATE.rawFile, page:STATE.rawPage, limit:100});
+  const jsonText = typeof raw.data === "string" ? raw.data : JSON.stringify(raw.data, null, 2);
+  main.innerHTML = `<div class="split">
+    <div class="panel"><div class="ph"><h3>Store Artifacts</h3><div class="sp"></div><span class="sub">${STATE.files.length}</span></div><div class="pb np"><div class="file-list">
+      ${STATE.files.map(f=>`<button class="${f.name===STATE.rawFile?"act":""}" data-rf="${esc(f.name)}"><span>${esc(f.name)}</span><span style="color:var(--ink3)">${f.size}</span></button>`).join("")}
+    </div></div></div>
+    <div class="panel"><div class="ph"><h3>${esc(STATE.rawFile)}</h3><div class="sp"></div><button id="raw-copy">Copy JSON</button></div><div class="pb np"><div class="mono-box" style="max-height:calc(100vh - 102px)">${esc(jsonText)}</div></div>${raw.total>raw.limit?pagerHtml("raw", raw.total, raw.page, raw.limit):""}</div>
+  </div>`;
+  main.querySelectorAll("button[data-rf]").forEach(b => b.onclick = () => { STATE.rawFile = b.dataset.rf; STATE.rawPage = 1; render(); });
+  document.getElementById("raw-copy").onclick = () => navigator.clipboard?.writeText(jsonText);
+}
+
+const PG_SEC = {kernel:"kernels", event:"timeline", vram:"memory", req:"serving", diff:"diff", alert:"alerts", raw:"raw"};
+function bindPagers(root){
+  root.querySelectorAll("button[data-pg]").forEach(b => b.onclick = () => {
+    const k = b.dataset.pg; STATE[k+"Page"] = Math.max(1, Number(b.dataset.to));
+    (PG_SEC[k]==="alerts"||PG_SEC[k]==="raw") ? render() : renderSec(PG_SEC[k]);
+  });
+  root.querySelectorAll("select[data-pg-lim]").forEach(s => s.onchange = () => {
+    const k = s.dataset.pgLim; STATE[k+"Limit"] = Number(s.value); STATE[k+"Page"] = 1;
+    (PG_SEC[k]==="alerts"||PG_SEC[k]==="raw") ? render() : renderSec(PG_SEC[k]);
+  });
+}
+
+function scrollToSec(id){
+  STATE.collapsed[id] = false;
+  const el = document.getElementById("sec-"+id);
+  if(!el) return;
+  el.classList.remove("folded");
+  renderSec(id);
+  el.scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function renderSec(id){
+  const sec = CORE_SECTIONS.find(s => s.id === id);
+  const el = document.getElementById("sec-"+id);
+  if(!sec || !el || STATE.collapsed[id]) return;
+  const body = el.querySelector(".sec-body"), subEl = el.querySelector(".row-hdr .sub");
+  try {
+    await sec.fn(body, subEl);
+    bindPagers(body);
+  } catch (err) {
+    body.innerHTML = `<div class="panel"><div class="empty" style="color:var(--red)">Error: ${esc(err.message)}</div></div>`;
+  }
+}
+
+async function renderCore(main){
+  const jbar = `<div class="jump-bar">${CORE_SECTIONS.map(s=>`<button data-jmp="${s.id}">${s.short}</button>`).join("")}<div style="flex:1"></div><button id="jb-exp">Expand All</button><button id="jb-fold">Fold All</button></div>`;
+  main.innerHTML = jbar + CORE_SECTIONS.map(s => {
+    const f = !!STATE.collapsed[s.id];
+    return `<section class="dash-sec${f?" folded":""}" id="sec-${s.id}"><div class="row-hdr" data-sec="${s.id}"><span class="chev">${f?"▸":"▾"}</span><h2>${s.title}</h2><div class="sp"></div><span class="sub"></span></div><div class="sec-body"></div></section>`;
+  }).join("");
+  main.querySelectorAll("button[data-jmp]").forEach(b => b.onclick = () => scrollToSec(b.dataset.jmp));
+  document.getElementById("jb-exp").onclick = () => { CORE_SECTIONS.forEach(s => STATE.collapsed[s.id] = false); render(); };
+  document.getElementById("jb-fold").onclick = () => { CORE_SECTIONS.forEach(s => STATE.collapsed[s.id] = true); render(); };
+  main.querySelectorAll(".row-hdr").forEach(h => h.onclick = () => {
+    const id = h.dataset.sec; STATE.collapsed[id] = !STATE.collapsed[id];
+    const secEl = document.getElementById("sec-"+id);
+    secEl.classList.toggle("folded", STATE.collapsed[id]);
+    h.querySelector(".chev").textContent = STATE.collapsed[id] ? "▸" : "▾";
+    if(!STATE.collapsed[id]) renderSec(id);
+  });
+  await Promise.all(CORE_SECTIONS.map(s => renderSec(s.id)));
+}
+
+async function loadRuns(){
+  try {
+    const r = await API.get("/api/runs");
+    STATE.runs = r.runs || [];
+    if(!STATE.runId || !STATE.runs.some(x=>x.id===STATE.runId)) STATE.runId = STATE.runs[0]?.id || "";
+    const st = document.getElementById("live-status");
+    st.className = "pill ok"; st.textContent = `LIVE · ${STATE.runs.length} runs`;
+  } catch (e) {
+    const st = document.getElementById("live-status");
+    st.className = "pill bad"; st.textContent = "API OFFLINE";
+  }
+}
+
+async function render(){
+  renderNav();
+  const main = document.getElementById("main"), st = main.scrollTop;
+  if(STATE.tab === "core") await renderCore(main);
+  else if(STATE.tab === "alerts"){ await renderAlerts(main); bindPagers(main); }
+  else { await renderRaw(main); bindPagers(main); }
+  main.scrollTop = st;
+}
+
+async function refreshLive(force=false){
+  const prevRun = STATE.runId;
+  const prevMeta = STATE.runs.find(x=>x.id===prevRun);
+  const prevSig = prevMeta ? `${prevMeta.mtime}:${prevMeta.size}:${prevMeta.label}` : "";
+  await loadRuns();
+  if(STATE.runId !== prevRun){ await render(); return; }
+  const curMeta = STATE.runs.find(x=>x.id===STATE.runId);
+  const curSig = curMeta ? `${curMeta.mtime}:${curMeta.size}:${curMeta.label}` : "";
+  if(!force && !(curMeta && curMeta.live) && curSig === prevSig) return;
+  if(STATE.tab === "core") await Promise.all(CORE_SECTIONS.filter(s => s.live).map(s => renderSec(s.id)));
+  else if(STATE.tab === "alerts") await render();
+}
+
+function toggleNav(){ document.getElementById("app").classList.toggle("slim"); renderNav(); }
+document.getElementById("btn-nav").onclick = toggleNav;
+document.addEventListener("keydown", e => {
+  const inp = document.getElementById("global-q");
+  if(e.key === "/" && document.activeElement !== inp && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||"")){ e.preventDefault(); inp.focus(); }
+  if(e.key === "Escape" && document.activeElement === inp){ inp.value = ""; STATE.globalQ = ""; inp.blur(); render(); }
+});
+document.getElementById("sel-run").onchange = e => { STATE.runId = e.target.value; STATE.kernelPage = STATE.eventPage = STATE.reqPage = 1; render(); };
+document.getElementById("sel-range").onchange = e => { STATE.range = e.target.value; render(); };
+document.getElementById("global-q").oninput = e => { STATE.globalQ = e.target.value; STATE.kernelPage = STATE.eventPage = STATE.reqPage = STATE.diffPage = STATE.alertPage = 1; render(); };
+document.getElementById("btn-refresh").onclick = () => refreshLive(true);
+
+let pollTimer = null;
+function resetPoll(){
+  if(pollTimer) clearInterval(pollTimer);
+  const btn = document.getElementById("btn-live");
+  btn.className = STATE.live && STATE.pollMs > 0 ? "live-on" : "";
+  btn.innerHTML = STATE.live && STATE.pollMs > 0 ? '<span class="dot pulse"></span> Poll' : "Paused";
+  if(STATE.live && STATE.pollMs > 0) pollTimer = setInterval(() => refreshLive(false), STATE.pollMs);
+}
+document.getElementById("btn-live").onclick = () => { STATE.live = !STATE.live; resetPoll(); };
+document.getElementById("sel-poll").onchange = e => { STATE.pollMs = Number(e.target.value); STATE.live = STATE.pollMs > 0; resetPoll(); };
+let rszT = null, lastMainW = Math.round(document.getElementById("main").getBoundingClientRect().width);
+new ResizeObserver(entries => {
+  const w = Math.round(entries[0].contentRect.width);
+  if(Math.abs(w - lastMainW) <= 6) return;
+  lastMainW = w;
+  clearTimeout(rszT);
+  rszT = setTimeout(() => render(), 200);
+}).observe(document.getElementById("main"));
+
+(async () => {
+  await loadRuns();
+  try {
+    const [al, fl] = await Promise.all([API.get("/api/alerts", {limit:1}), API.get("/api/files")]);
+    STATE.counts.alerts = al.total || 0;
+    STATE.counts.files = (fl.files || []).length;
+  } catch {}
+  await render();
+  resetPoll();
+})();
+</script>
+</body>
+</html>
