@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "cuproof"
-version = "0.1.0"
+version = "0.1.1"
 description = "Low-overhead CUDA kernel flight recorder, regression gate, serving profiler, and replay verifier"
 readme = "README.md"
 license = { text = "Apache-2.0" }
